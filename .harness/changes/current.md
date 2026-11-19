@@ -1,5 +1,10 @@
 # Current change (harness pointer)
 
+## 待批新提案（2026-11-18）
+
+- Role / Next: L0 Brief 已获人批；executor 已完成两域 PG 并发用例和复跑脚本 → reviewer/人补隔离 API 容量人证，验收状态 Partial。
+- Notes: `docs/acceptance-records/2026-11-18-like-l0-community-short-video-baseline.md`；Redis 限流、读取缓存、异步写入按尚缺的 HTTP/PG 容量证据另切 Slice。保留以下原有 hardening 指针与历史记录。
+
 | 字段 | 值 |
 |------|-----|
 | Active | **backend-hardening H1–H10 收口 + harden-fix-1 审计修复（已合并）**：11/11 切片 + 3 槽只读审计发现的 2×P1 / 10×P2 已修并复跑验收，见 [`2026-11-07-harden-fix-1-audit-findings.md`](../../docs/acceptance-records/2026-11-07-harden-fix-1-audit-findings.md)；余下仅 push 看 Actions |
