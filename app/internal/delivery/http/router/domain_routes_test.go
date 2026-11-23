@@ -268,7 +268,7 @@ func batch3Routers(sessionAuth gin.HandlerFunc) []shared.Registrable {
 	return []shared.Registrable{
 		mall.NewRouter(mall.NewService(nil, nil, nil, nil), sessionAuth, nil),
 		membership.NewRouter(membership.NewService(nil, nil, nil, nil, nil, ""), sessionAuth, nil),
-		community.NewRouter(community.NewService(nil, nil, nil, "dev"), sessionAuth, nil),
+		community.NewRouter(community.NewService(nil, nil, nil), sessionAuth, nil, false),
 		short_video.NewRouter(short_video.NewService(nil, nil, false, "dev"), sessionAuth, nil),
 		transaction.NewRouter(transaction.NewService(nil), sessionAuth, nil),
 		payment.NewRouter(payment.NewService(config.ThirdPartyConfig{}, nil), sessionAuth, nil),

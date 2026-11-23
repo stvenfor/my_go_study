@@ -19,11 +19,17 @@ func newHandler(svc *Service) *handler {
 	return &handler{svc: svc}
 }
 
-func (h *handler) ListTopics(c *gin.Context) {
-	if _, _, ok := authctx.SupabaseAuthContext(c); !ok {
-		response.Error(c, http.StatusUnauthorized, response.CodeUnauthorized, "未授权")
-		return
+// viewerID 读取会话用户；联调环境匿名读（无有效会话）返回空串。
+// 只影响「我的点赞 / 关注」等个性化标记，不改变公开列表内容。
+func viewerID(c *gin.Context) string {
+	user, _, ok := authctx.SupabaseAuthContext(c)
+	if !ok {
+		return ""
 	}
+	return user.ID
+}
+
+func (h *handler) ListTopics(c *gin.Context) {
 	pq := response.ParsePageQuery(c, 20)
 	list, total, err := h.svc.ListTopics(c.Request.Context(), c.Query("q"), pq.Page, pq.Size)
 	if err != nil {
@@ -38,14 +44,9 @@ func (h *handler) SearchTopics(c *gin.Context) {
 }
 
 func (h *handler) Search(c *gin.Context) {
-	user, _, ok := authctx.SupabaseAuthContext(c)
-	if !ok {
-		response.Error(c, http.StatusUnauthorized, response.CodeUnauthorized, "未授权")
-		return
-	}
 	pq := response.ParsePageQuery(c, 10)
 	typ := c.Query("type")
-	data, total, err := h.svc.Search(c.Request.Context(), user.ID, c.Query("q"), typ, pq.Page, pq.Size)
+	data, total, err := h.svc.Search(c.Request.Context(), viewerID(c), c.Query("q"), typ, pq.Page, pq.Size)
 	if err != nil {
 		writeError(c, err)
 		return
@@ -98,13 +99,8 @@ func (h *handler) CreatePost(c *gin.Context) {
 }
 
 func (h *handler) ListPosts(c *gin.Context) {
-	user, _, ok := authctx.SupabaseAuthContext(c)
-	if !ok {
-		response.Error(c, http.StatusUnauthorized, response.CodeUnauthorized, "未授权")
-		return
-	}
 	pq := response.ParsePageQuery(c, 10)
-	list, total, err := h.svc.ListPosts(c.Request.Context(), user.ID, c.Query("tab"), pq.Page, pq.Size)
+	list, total, err := h.svc.ListPosts(c.Request.Context(), viewerID(c), c.Query("tab"), pq.Page, pq.Size)
 	if err != nil {
 		response.Error(c, http.StatusInternalServerError, response.CodeInternalError, "获取动态失败")
 		return
@@ -184,10 +180,6 @@ func (h *handler) UnlikePost(c *gin.Context) {
 }
 
 func (h *handler) ListComments(c *gin.Context) {
-	if _, _, ok := authctx.SupabaseAuthContext(c); !ok {
-		response.Error(c, http.StatusUnauthorized, response.CodeUnauthorized, "未授权")
-		return
-	}
 	pq := response.ParsePageQuery(c, 20)
 	list, total, err := h.svc.ListComments(c.Request.Context(), c.Param("id"), pq.Page, pq.Size)
 	if err != nil {

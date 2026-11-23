@@ -125,6 +125,14 @@ func Error(c *gin.Context, httpStatus, code int, message string) {
 	write(c, httpStatus, code, message, gin.H{})
 }
 
+// ErrorWithData 返回带结构化 data 的错误响应（如 409 的 conflict_with）。
+func ErrorWithData(c *gin.Context, httpStatus, code int, message string, data interface{}) {
+	if data == nil {
+		data = gin.H{}
+	}
+	write(c, httpStatus, code, message, data)
+}
+
 func write(c *gin.Context, httpStatus, code int, message string, data interface{}) {
 	c.JSON(httpStatus, Response{
 		Code:      code,

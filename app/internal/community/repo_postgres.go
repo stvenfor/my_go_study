@@ -2,7 +2,6 @@ package community
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -369,6 +368,7 @@ func (r *PostgresRepository) BackfillPostHeat(ctx context.Context) error {
 }
 
 func (r *PostgresRepository) EnsureSeed(ctx context.Context) error {
+	// 联调种子只有纯文本动态：不写 picsum 图片、不写演示视频 URL。
 	var topicCount int64
 	if err := r.db.WithContext(ctx).Model(&entity.WysTopic{}).Count(&topicCount).Error; err != nil {
 		return err
@@ -390,9 +390,7 @@ func (r *PostgresRepository) EnsureSeed(ctx context.Context) error {
 	if err := r.db.WithContext(ctx).Model(&entity.WysPost{}).Where("deleted_at IS NULL").Count(&postCount).Error; err != nil {
 		return err
 	}
-	if postCount > 0 {
-		return nil
-	}
+	emptyDB := postCount == 0
 
 	var user entity.User
 	if err := r.db.WithContext(ctx).Order("user_id ASC").First(&user).Error; err != nil {
@@ -404,34 +402,91 @@ func (r *PostgresRepository) EnsureSeed(ctx context.Context) error {
 	var flutterTopic entity.WysTopic
 	_ = r.db.WithContext(ctx).Where("name = ?", "Flutter开发").First(&flutterTopic).Error
 
-	imgJSON, _ := json.Marshal([]string{
-		"https://picsum.photos/seed/wys_seed_1/400/400",
-		"https://picsum.photos/seed/wys_seed_2/400/400",
-	})
-	vid := "https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4"
-	cover := "https://picsum.photos/seed/wys_seed_video/640/360"
-
-	posts := []entity.WysPost{
-		{
-			ID: uuid.New(), UserID: user.UserID, Content: "社区种子：欢迎来到盘友圈", MediaType: entity.MediaNone,
-			ImageURLs: []byte("[]"), Source: "来自 iPhone",
-		},
-		{
-			ID: uuid.New(), UserID: user.UserID, Content: "分享几张图\n#Flutter开发", MediaType: entity.MediaImage,
-			ImageURLs: imgJSON, Source: "来自 Android", TopicID: ptrUUID(flutterTopic.ID),
-		},
-		{
-			ID: uuid.New(), UserID: user.UserID, Content: "视频打卡\n#问大家", MediaType: entity.MediaVideo,
-			ImageURLs: []byte("[]"), VideoURL: &vid, VideoCoverURL: &cover,
-			Source: "来自 iPhone", IsAskEveryone: true, TopicID: ptrUUID(askTopic.ID),
-		},
-	}
-	for i := range posts {
-		if err := r.db.WithContext(ctx).Create(&posts[i]).Error; err != nil {
-			return fmt.Errorf("seed post: %w", err)
+	// 空库时保留原有 3 条种子内容（纯文本），确定性 ID + 冲突忽略保证重启幂等。
+	if emptyDB {
+		posts := []entity.WysPost{
+			{
+				ID: seedPostID(1), UserID: user.UserID, Content: "社区种子：欢迎来到盘友圈", MediaType: entity.MediaNone,
+				ImageURLs: []byte("[]"), Source: "来自 iPhone",
+			},
+			{
+				ID: seedPostID(2), UserID: user.UserID, Content: "记录一段 Flutter 学习笔记\n#Flutter开发", MediaType: entity.MediaNone,
+				ImageURLs: []byte("[]"), Source: "来自 Android", TopicID: ptrUUID(flutterTopic.ID),
+			},
+			{
+				ID: seedPostID(3), UserID: user.UserID, Content: "每日打卡，分享一下今天\n#问大家", MediaType: entity.MediaNone,
+				ImageURLs: []byte("[]"),
+				Source:    "来自 iPhone", IsAskEveryone: true, TopicID: ptrUUID(askTopic.ID),
+			},
+		}
+		for i := range posts {
+			res := r.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&posts[i])
+			if res.Error != nil {
+				return fmt.Errorf("seed post: %w", res.Error)
+			}
+			postCount += res.RowsAffected
 		}
 	}
+
+	// 非生产库补到至少 30 条有效动态（pageSize=10 × 3 页）；只插入，不改写/删除用户内容。
+	const minSeedPosts int64 = 30
+	contents := []string{
+		"周末去了趟海边，风很大但天气很好，随手拍了几张。",
+		"把书桌重新整理了一遍，找回了好多以前的小物件。",
+		"今天试了一家新开的咖啡馆，手冲很稳，位置也安静。",
+		"晨跑五公里，配速比上周快了一点，继续坚持。",
+		"读完一本关于时间管理的书，记下几条受用的方法。",
+		"家里新来的小猫已经熟悉环境了，分享一段日常。",
+		"周末爬山，山顶的云海很漂亮，推荐这条路线。",
+		"把旅行照片整理成相册，回头看才发现去了这么多地方。",
+		"跟着视频练了半小时拉伸，肩颈放松了不少。",
+		"记录一下本周的学习进度，稳步推进中。",
+		"院里的栀子花开了，傍晚走过时能闻到淡淡香味。",
+		"试着做了一道新菜，卖相一般但味道还不错。",
+		"通勤路上听完一集播客，讲的内容挺有启发。",
+		"把旧书寄给朋友，顺便清理了半人高的纸箱。",
+		"傍晚的云很好看，站在天桥上多看了几分钟。",
+		"给阳台的绿植换了盆，希望夏天能长得更旺。",
+		"今天提前下班，绕路去了趟江边散步。",
+		"整理了一份旅行清单，下次出门就不用临时想了。",
+		"小朋友第一次自己系鞋带，认真得让人想笑。",
+		"把手机里的截图清理了一遍，心情都跟着清爽了。",
+		"下了一夜的雨，早上空气特别干净。",
+		"试了新的记账方式，一个月下来清楚多了。",
+		"和朋友约了场羽毛球，打得不算好但很开心。",
+		"早餐换了燕麦配水果，坚持一周感觉不错。",
+		"把常用的工具重新摆了一遍，顺手了很多。",
+		"看了场日落，海边的颜色一层一层变过去。",
+		"给家里的旧照片做了标注，留着以后慢慢看。",
+		"午休时看了几页闲书，醒来精神好了不少。",
+		"发现一条安静的小路，以后可以常来走走。",
+		"这周把待办清得差不多了，给自己点个赞。",
+	}
+	for i := 1; postCount < minSeedPosts && i <= int(minSeedPosts)*3; i++ {
+		like := (i * 7) % 23
+		comment := (i * 3) % 11
+		content := contents[(i-1)%len(contents)]
+		if i > len(contents) {
+			content = fmt.Sprintf("%s（联调记录 %d）", content, i)
+		}
+		post := entity.WysPost{
+			ID: seedPostID(i + 3), UserID: user.UserID, Content: content,
+			MediaType: entity.MediaNone, ImageURLs: []byte("[]"), Source: "社区测试",
+			LikeCount: like, CommentCount: comment, Heat: int64(like*2 + comment),
+			CreatedAt: time.Now().Add(-time.Duration(i) * 5 * time.Hour),
+		}
+		res := r.db.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&post)
+		if res.Error != nil {
+			return fmt.Errorf("seed post: %w", res.Error)
+		}
+		postCount += res.RowsAffected
+	}
 	return nil
+}
+
+// seedPostID 以固定命名空间生成稳定种子 ID，配合 OnConflict DoNothing 保证启动幂等。
+func seedPostID(n int) uuid.UUID {
+	return uuid.NewSHA1(uuid.NameSpaceURL, []byte(fmt.Sprintf("community-seed-post-%02d", n)))
 }
 
 func ptrUUID(id uuid.UUID) *uuid.UUID {

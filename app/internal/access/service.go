@@ -394,6 +394,15 @@ func (s *Service) IsMember(ctx context.Context, userID string, storeID int) (boo
 	return true, nil
 }
 
+// IsPlatformAdmin 平台管理员（role_assignments 里 role_code=platform_admin、store_id IS NULL）。
+// 评论审核/置顶等跨域能力复用它，不新增权限字符串（设计 §6.3 注）。
+func (s *Service) IsPlatformAdmin(ctx context.Context, userID string) (bool, error) {
+	if s == nil || strings.TrimSpace(userID) == "" {
+		return false, nil
+	}
+	return s.repo.HasRoleAssignment(ctx, userID, entity.RolePlatformAdmin, nil)
+}
+
 // Can 权限判定但不返回 ErrForbidden（调用方要自己决定语义，如"降级为只读"）。
 // 原先 new_car_follow 直接调私有方法 u.access.can，切片后需走公开入口。
 func (s *Service) Can(ctx context.Context, actorID, permission string, targetStoreID *int) (bool, error) {

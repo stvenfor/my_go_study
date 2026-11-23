@@ -1,44 +1,60 @@
 package community
 
 import (
+	"context"
 	"strings"
 	"testing"
+
+	"model/entity"
 )
 
-func TestNormalizeMedia_defaults(t *testing.T) {
-	mt, imgs, v, c, err := normalizeMedia("image", nil, nil, nil)
-	if err != nil || mt != 1 || len(imgs) != 3 {
-		t.Fatalf("image defaults: mt=%d imgs=%d err=%v", mt, len(imgs), err)
+// 零 mock：media_type=image/video 但没有真实上传 URL 时一律拒绝，不再填 picsum/样例视频。
+func TestNormalizeMediaRequiresRealURLs(t *testing.T) {
+	str := func(s string) *string { return &s }
+	if _, _, _, _, err := normalizeMedia("image", nil, nil, nil); err == nil {
+		t.Fatal("image 无 URL 必须拒绝")
 	}
-	mt, imgs, v, c, err = normalizeMedia("video", nil, nil, nil)
-	if err != nil || mt != 2 || v == nil || c == nil || *v == "" || *c == "" {
-		t.Fatalf("video defaults: mt=%d v=%v c=%v err=%v", mt, v, c, err)
+	if _, _, _, _, err := normalizeMedia("video", nil, nil, nil); err == nil {
+		t.Fatal("video 无 URL 必须拒绝")
 	}
-	mt, imgs, v, c, err = normalizeMedia("none", []string{"x"}, nil, nil)
-	if err != nil || mt != 0 || len(imgs) != 0 || v != nil {
+	if _, _, _, _, err := normalizeMedia("video", nil, str("https://cdn/a.mp4"), nil); err == nil {
+		t.Fatal("video 缺封面必须拒绝")
+	}
+	mt, imgs, v, c, err := normalizeMedia("image", []string{"https://cdn/a.jpg"}, nil, nil)
+	if err != nil || mt != entity.MediaImage || len(imgs) != 1 || v != nil || c != nil {
+		t.Fatalf("image 真实 URL: mt=%d imgs=%v v=%v c=%v err=%v", mt, imgs, v, c, err)
+	}
+	mt, imgs, v, c, err = normalizeMedia("video", nil, str("https://cdn/a.mp4"), str("https://cdn/a.jpg"))
+	if err != nil || mt != entity.MediaVideo || len(imgs) != 0 || v == nil || c == nil {
+		t.Fatalf("video 真实 URL: mt=%d imgs=%v v=%v c=%v err=%v", mt, imgs, v, c, err)
+	}
+	mt, imgs, v, c, err = normalizeMedia("none", []string{"https://cdn/a.jpg"}, nil, nil)
+	if err != nil || mt != entity.MediaNone || len(imgs) != 0 || v != nil {
 		t.Fatalf("none: mt=%d imgs=%v v=%v err=%v", mt, imgs, v, err)
 	}
 }
 
-// parity-p0-5：正式环境（demoMedia=false）遇到这类输入必须拒绝，不再填充 picsum/样例视频。
-func TestRequiresRealMedia_gate(t *testing.T) {
+// CreatePost 在联调/正式同一条路径上都必须拒绝无真实媒体的 image/video；纯文本可发布。
+func TestCreatePostRejectsFakeMediaAllEnvironments(t *testing.T) {
 	str := func(s string) *string { return &s }
+	svc := NewService(anonReadStubRepo{}, nil, nil)
 	cases := []struct {
 		name string
 		in   CreatePostInput
-		want bool
+		want bool // true 表示应拒绝
 	}{
-		{"image 无 URL", CreatePostInput{MediaType: "image"}, true},
-		{"image 带 URL", CreatePostInput{MediaType: "image", ImageURLs: []string{"https://cdn/a.jpg"}}, false},
-		{"video 无 URL", CreatePostInput{MediaType: "video"}, true},
-		{"video 缺封面", CreatePostInput{MediaType: "video", VideoURL: str("https://cdn/a.mp4")}, true},
-		{"video 齐全", CreatePostInput{MediaType: "video", VideoURL: str("https://cdn/a.mp4"), VideoCoverURL: str("https://cdn/a.jpg")}, false},
-		{"none 只看正文", CreatePostInput{MediaType: "none"}, false},
-		{"空 media_type 只看正文", CreatePostInput{}, false},
+		{"image 无 URL", CreatePostInput{Content: "hello", MediaType: "image"}, true},
+		{"video 无 URL", CreatePostInput{Content: "hello", MediaType: "video"}, true},
+		{"video 缺封面", CreatePostInput{Content: "hello", MediaType: "video", VideoURL: str("https://cdn/a.mp4")}, true},
+		{"纯文本", CreatePostInput{Content: "hello", MediaType: "none"}, false},
 	}
 	for _, tc := range cases {
-		if got := requiresRealMedia(tc.in); got != tc.want {
-			t.Fatalf("%s: requiresRealMedia=%v want %v", tc.name, got, tc.want)
+		post, err := svc.CreatePost(context.Background(), "user-1", tc.in)
+		if tc.want && err == nil {
+			t.Fatalf("%s: 期望拒绝，实际成功 %#v", tc.name, post)
+		}
+		if !tc.want && err != nil {
+			t.Fatalf("%s: 纯文本应发布成功，实际 %v", tc.name, err)
 		}
 	}
 }

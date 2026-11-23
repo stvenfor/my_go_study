@@ -30,6 +30,7 @@ import (
 	// 每域自带 Service + Router。
 	"app/internal/access"
 	"app/internal/after_sales"
+	"app/internal/article"
 	"app/internal/community"
 	"app/internal/deal_invoice"
 	"app/internal/home"
@@ -46,19 +47,19 @@ import (
 	"app/internal/used_car"
 	"app/internal/wallet"
 
+	"app/internal/rag"
 	llmrepo "app/internal/repository/llm"
 	"app/internal/repository/postgres"
 	repoqueue "app/internal/repository/queue"
 	redisrepo "app/internal/repository/redis"
 	sbrepo "app/internal/repository/supabase"
-	"app/internal/rag"
 	"app/internal/usecase"
 	"common/config"
 	jwtmanager "common/jwt"
 	"common/logger"
 	"common/metrics"
-	"core/database"
 	"core/authz"
+	"core/database"
 	"core/jpush"
 	"core/queue"
 	"core/rongcloud"
@@ -201,6 +202,8 @@ func run() error {
 	var queueClient *queue.Client
 	var fanoutSub *queue.FanoutSubscriber
 	var communityRepo *community.PostgresRepository
+	var articleRepo *article.PostgresRepository
+	var articleSvc *article.Service
 
 	var accountGate gin.HandlerFunc
 	businessEnabled := cfg.Auth.IsLocalProvider() || cfg.Supabase.Enabled()
@@ -245,6 +248,7 @@ func run() error {
 		appleVerifier := membership.NewLiveAppleReceiptVerifier(cfg.ThirdParty.AppleIAP)
 		membershipSvc = membership.NewService(membershipRepo, walletSvc, paymentSvc, huaweiVerifier, appleVerifier, cfg.AppEnv)
 		communityRepo = community.NewPostgresRepository(db)
+		articleRepo = article.NewPostgresRepository(db)
 		shortVideoSvc = short_video.NewService(short_video.NewPostgresRepository(db), accessSvc,
 			cfg.ShortVideo.ShortVideoAutoAllowUnreviewed(cfg.AppEnv), cfg.AppEnv)
 		seedIfLab(labSeeds, log, "小视频种子（13400000000 / 16 条）", func() error { return short_video.EnsureSeed(db) })
@@ -354,8 +358,30 @@ func run() error {
 			// community 属批 3、realtime（pushUC）属批 4：本域只声明消费端最小接口
 			// PushNotifier，装配处用适配器把 PushRequest 桥到 RealtimePushInput。
 			// 批 4 切完 realtime 后删除适配器，直接传 realtime 域的公开 Service。
-			communitySvc = community.NewService(communityRepo, communityPushAdapter{uc: pushUC}, cfg.Community.AskEveryoneInviteUserIDs, cfg.AppEnv)
+			communitySvc = community.NewService(communityRepo, communityPushAdapter{uc: pushUC}, cfg.Community.AskEveryoneInviteUserIDs)
+			// 统一评论：同一实例实现 CommentStore/CommentLookup/CommentRollout；
+			// admin 能力由 access 的 platform_admin 角色派生。A/B/C 时统一 API 返回 503，
+			// legacy 读写保持成对；C 仅内部 shadow 核对；D 原子切换后读/写 canonical。
+			if accessSvc != nil {
+				communitySvc.WithUnifiedComments(communityRepo, accessSvc)
+			}
 			seedIfLab(labSeeds, log, "社区话题/动态种子", func() error { return communitySvc.EnsureSeed(context.Background()) })
+		}
+		if articleRepo != nil && accessSvc != nil {
+			articleSvc = article.NewService(articleRepo, accessSvc)
+			// 文章种子：外层 IsLabAppEnv 门 + 包内 WYS_ARTICLE_LAB_SEED / _AUTHOR 双门控；
+			// 作者必须是真实 active 账号，缺账号明确报错（不编造作者）。
+			seedIfLab(labSeeds, log, "文章联调种子（WYS_ARTICLE_LAB_SEED=1）", func() error {
+				report, err := article.EnsureSeed(context.Background(), db)
+				if err != nil {
+					return err
+				}
+				if report.Skipped {
+					log.Info("文章种子跳过", zap.String("reason", report.Reason))
+					return nil
+				}
+				return nil
+			})
 		}
 		log.Info("Realtime WebSocket 已启用",
 			zap.String("ws_path", cfg.Realtime.WsPath),
@@ -503,7 +529,10 @@ func run() error {
 		domainRouters = append(domainRouters, membership.NewRouter(membershipSvc, sessionAuth, accountGate))
 	}
 	if communitySvc != nil {
-		domainRouters = append(domainRouters, community.NewRouter(communitySvc, sessionAuth, accountGate))
+		domainRouters = append(domainRouters, community.NewRouter(communitySvc, sessionAuth, accountGate, labSeeds))
+	}
+	if articleSvc != nil {
+		domainRouters = append(domainRouters, article.NewRouter(articleSvc, sessionAuth, accountGate))
 	}
 	if shortVideoSvc != nil {
 		domainRouters = append(domainRouters, short_video.NewRouter(shortVideoSvc, sessionAuth, accountGate))

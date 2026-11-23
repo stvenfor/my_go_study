@@ -19,23 +19,11 @@ import (
 
 	"github.com/google/uuid"
 	"model/entity"
-
-	"common/config"
 )
 
 var (
 	ErrInvalid   = errors.New("community: invalid params")
 	ErrForbidden = errors.New("community: forbidden")
-)
-
-var (
-	defaultImageURLs = []string{
-		"https://picsum.photos/seed/wys_post_1/400/400",
-		"https://picsum.photos/seed/wys_post_2/400/400",
-		"https://picsum.photos/seed/wys_post_3/400/400",
-	}
-	defaultVideoURL      = "https://flutter.github.io/assets-for-api-docs/assets/videos/bee.mp4"
-	defaultVideoCoverURL = "https://picsum.photos/seed/wys_post_video/640/360"
 )
 
 // PushRequest 一条站内通知。
@@ -65,36 +53,16 @@ type Service struct {
 	repo          Repository
 	push          PushNotifier // 可为 nil
 	inviteUserIDs []string
-	// demoMedia 与 short_video 同义：仅联调环境允许用内置样例 URL 冒充已上传媒体。
-	demoMedia bool
+	unified       *unifiedComments // 统一评论已接线（nil = 未接线，保持 legacy 行为）
 }
 
-// NewService 创建。appEnv 只用于 IsLabAppEnv 判定是否允许演示媒体填充，
-// 正式环境（prod/production）缺真实 URL 一律拒绝（对象存储未接入）。
-func NewService(repo Repository, push PushNotifier, inviteUserIDs []string, appEnv string) *Service {
+// NewService 创建。社区媒体没有内置样例：没有真实上传 URL 的图片/视频发帖一律拒绝。
+func NewService(repo Repository, push PushNotifier, inviteUserIDs []string) *Service {
 	return &Service{
 		repo:          repo,
 		push:          push,
 		inviteUserIDs: inviteUserIDs,
-		demoMedia:     config.IsLabAppEnv(appEnv),
 	}
-}
-
-// requiresRealMedia 发帖声明了图片/视频却没给真实 URL —— 正式环境要拒绝，
-// 否则库里会留下 picsum/样例视频的假媒体。
-func requiresRealMedia(in CreatePostInput) bool {
-	switch strings.ToLower(strings.TrimSpace(in.MediaType)) {
-	case "image", "1":
-		return len(in.ImageURLs) == 0
-	case "video", "2":
-		return blankMediaURL(in.VideoURL) || blankMediaURL(in.VideoCoverURL)
-	default:
-		return false
-	}
-}
-
-func blankMediaURL(u *string) bool {
-	return u == nil || strings.TrimSpace(*u) == ""
 }
 
 func (u *Service) EnsureSeed(ctx context.Context) error {
@@ -345,9 +313,6 @@ func (u *Service) searchUsers(ctx context.Context, viewerID, q string, offset, l
 
 func (u *Service) CreatePost(ctx context.Context, userID string, in CreatePostInput) (*PostDTO, error) {
 	content := strings.TrimSpace(in.Content)
-	if !u.demoMedia && requiresRealMedia(in) {
-		return nil, fmt.Errorf("%w: 缺少真实图片/视频 URL，上传通道未接入（见 docs/placeholder-inventory.md）", ErrInvalid)
-	}
 	mt, images, videoURL, coverURL, err := normalizeMedia(in.MediaType, in.ImageURLs, in.VideoURL, in.VideoCoverURL)
 	if err != nil {
 		return nil, err
@@ -532,13 +497,25 @@ func (u *Service) ListComments(ctx context.Context, postID string, page, size in
 	if err != nil {
 		return nil, 0, ErrInvalid
 	}
+	offset := (page - 1) * size
+	// cutover 后旧别名读 canonical（与统一 API 同一 store，不产生分叉）。
+	// 阶段查询失败/非法时返回错误（fail closed），绝不回退 legacy 泄露已隐藏正文。
+	switched, err := u.commentReadSwitched(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	if switched {
+		list, total, handled, err := u.listCommentsCanonical(ctx, id, offset, size)
+		if handled {
+			return list, total, err
+		}
+	}
 	if _, err := u.repo.GetPost(ctx, id); err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return nil, 0, ErrNotFound
 		}
 		return nil, 0, err
 	}
-	offset := (page - 1) * size
 	list, total, err := u.repo.ListComments(ctx, id, offset, size)
 	if err != nil {
 		return nil, 0, err
@@ -556,18 +533,23 @@ func (u *Service) AddComment(ctx context.Context, viewerID, postID, content stri
 	if err != nil {
 		return nil, ErrInvalid
 	}
-	if _, err := u.repo.GetPost(ctx, id); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return nil, ErrNotFound
-		}
-		return nil, err
-	}
 	var reply *string
 	if replyTo != nil {
 		s := strings.TrimSpace(*replyTo)
 		if s != "" {
 			reply = &s
 		}
+	}
+	// 阶段 D+：旧别名写 canonical（显式兼容路径，无 client_msg_id）；阶段非法时 fail closed。
+	dto, handled, err := u.addCommentCanonical(ctx, viewerID, id, content, reply)
+	if handled {
+		return dto, err
+	}
+	if _, err := u.repo.GetPost(ctx, id); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
 	}
 	c := &entity.WysPostComment{
 		ID: uuid.New(), PostID: id, UserID: viewerID, Content: content, ReplyToNickname: reply,
@@ -591,26 +573,27 @@ func normalizeMedia(mediaType string, images []string, videoURL, coverURL *strin
 	case "none", "0":
 		return entity.MediaNone, []string{}, nil, nil, nil
 	case "image", "1":
-		imgs := images
+		imgs := make([]string, 0, len(images))
+		for _, u := range images {
+			if strings.TrimSpace(u) != "" {
+				imgs = append(imgs, u)
+			}
+		}
 		if len(imgs) == 0 {
-			imgs = append([]string{}, defaultImageURLs...)
+			return 0, nil, nil, nil, fmt.Errorf("%w: 缺少真实图片 URL，媒体上传通道未接入", ErrInvalid)
 		}
 		if len(imgs) > 9 {
 			return 0, nil, nil, nil, fmt.Errorf("%w: 图片最多 9 张", ErrInvalid)
 		}
 		return entity.MediaImage, imgs, nil, nil, nil
 	case "video", "2":
-		v := videoURL
-		c := coverURL
-		if v == nil || strings.TrimSpace(*v) == "" {
-			s := defaultVideoURL
-			v = &s
+		if videoURL == nil || strings.TrimSpace(*videoURL) == "" {
+			return 0, nil, nil, nil, fmt.Errorf("%w: 缺少真实视频 URL，媒体上传通道未接入", ErrInvalid)
 		}
-		if c == nil || strings.TrimSpace(*c) == "" {
-			s := defaultVideoCoverURL
-			c = &s
+		if coverURL == nil || strings.TrimSpace(*coverURL) == "" {
+			return 0, nil, nil, nil, fmt.Errorf("%w: 缺少真实视频封面 URL，媒体上传通道未接入", ErrInvalid)
 		}
-		return entity.MediaVideo, []string{}, v, c, nil
+		return entity.MediaVideo, []string{}, videoURL, coverURL, nil
 	default:
 		return 0, nil, nil, nil, fmt.Errorf("%w: media_type", ErrInvalid)
 	}
@@ -657,9 +640,13 @@ func (u *Service) mapPosts(ctx context.Context, list []entity.WysPost, viewerID 
 	if err != nil {
 		return nil, err
 	}
+	feed, err := u.loadFeedCanonical(ctx, list)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]PostDTO, 0, len(list))
 	for _, p := range list {
-		dto, err := u.projectPost(ctx, &p, viewerID, authors, liked, topics)
+		dto, err := u.projectPost(ctx, &p, viewerID, authors, liked, topics, feed)
 		if err != nil {
 			return nil, err
 		}
@@ -683,7 +670,11 @@ func (u *Service) buildPostDTO(ctx context.Context, p *entity.WysPost, viewerID 
 			topics[*p.TopicID] = *t
 		}
 	}
-	dto, err := u.projectPost(ctx, p, viewerID, authors, liked, topics)
+	feed, err := u.loadFeedCanonical(ctx, []entity.WysPost{*p})
+	if err != nil {
+		return nil, err
+	}
+	dto, err := u.projectPost(ctx, p, viewerID, authors, liked, topics, feed)
 	if err != nil {
 		return nil, err
 	}
@@ -700,6 +691,7 @@ func (u *Service) projectPost(
 	authors map[string]entity.AuthorProfile,
 	liked map[uuid.UUID]bool,
 	topics map[uuid.UUID]entity.WysTopic,
+	feed *feedCanonical,
 ) (*PostDTO, error) {
 	images := []string{}
 	_ = json.Unmarshal(p.ImageURLs, &images)
@@ -717,20 +709,30 @@ func (u *Service) projectPost(
 			topic = &TopicBriefDTO{ID: t.ID.String(), Name: t.Name, IsAskEveryone: t.IsAskEveryone}
 		}
 	}
-	previews, err := u.repo.PreviewComments(ctx, p.ID, 2)
-	if err != nil {
-		return nil, err
-	}
-	previewDTOs, err := u.mapComments(ctx, previews)
-	if err != nil {
-		return nil, err
+	previewDTOs := []CommentDTO{}
+	commentCount := p.CommentCount
+	if feed != nil && feed.switched {
+		// cutover 后 feed 必须读 canonical，否则旧列会显示过期总数/预览。
+		commentCount = int(feed.counts[p.ID])
+		if cached, ok := feed.previews[p.ID]; ok {
+			previewDTOs = cached
+		}
+	} else {
+		previews, err := u.repo.PreviewComments(ctx, p.ID, 2)
+		if err != nil {
+			return nil, err
+		}
+		previewDTOs, err = u.mapComments(ctx, previews)
+		if err != nil {
+			return nil, err
+		}
 	}
 	return &PostDTO{
 		ID: p.ID.String(), UserID: p.UserID, Nickname: nickname, Avatar: a.Avatar,
 		Content: p.Content, PublishTime: p.CreatedAt.UTC().Format(time.RFC3339),
 		Source: p.Source, MediaType: mediaTypeString(p.MediaType), Images: images,
 		VideoURL: p.VideoURL, VideoCoverURL: p.VideoCoverURL,
-		LikeCount: p.LikeCount, CommentCount: p.CommentCount,
+		LikeCount: p.LikeCount, CommentCount: commentCount,
 		IsLiked: liked[p.ID], IsMine: p.UserID == viewerID,
 		IsAskEveryone: p.IsAskEveryone, Topic: topic, PreviewComments: previewDTOs,
 	}, nil

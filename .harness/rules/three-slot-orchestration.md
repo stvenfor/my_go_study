@@ -5,7 +5,8 @@
 
 ## 硬规则
 
-1. **WIP=3**：同时最多 3 个 worktree / agent；不是「大约 3 个」。
+1. **WIP=3**：同时最多 3 个 worktree / agent；不是「大约 3 个」。已满 3 个时**禁止新建**，
+   优先把新任务派给已有的空闲 agent；确无空闲才等验收补位。
 2. **槽位钉死 `agent + model`**：派发前写进 Task；启动后核对终端页脚，不一致立即停，不替补。
 3. **不绕依赖**：deps 未验收不派；禁止用 `task-update --status ready` 绕过。
 4. **完成 ≠ 验收**：worker 报完成只进 `Verifying`，不释放槽位。
