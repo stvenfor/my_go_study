@@ -604,3 +604,35 @@ APP_ENV=prod make run   # 再调 POST /api/v1/user/phone/otp/verify {13400000000
   验收 grep（`_, _ =` / `^\s*_ = err`，`\s` 在 POSIX ERE 下无效）。本轮按同口径降级留痕，不改控制流。
 - 影响面：用户已离店但仍能收到该店群消息；改动前无人知，改动后 `/metrics` 可计数（同条目 25，日志留 Deferred）。
 - 解除条件：踢群改可靠异步补拉/重试（P2-8 outbox，本轮不做）；补日志同 h5 其余 4 条（Deferred）。
+
+## 追加条目（mall-aftersales，2026-11-25）
+
+| # | 文件:行 | name | status |
+|---|--------|------|--------|
+| 36 | `app/internal/mall/aftersales_service.go:635` | `mall_refund_wechat_alipay_mock` | Placeholder |
+| 37 | `app/internal/mall/aftersales_service.go:617` / `service.go:717` | `mall_iap_refund_payment_unsupported` | Deferred |
+| 38 | `my_ai_project`（缺仓） | `mall_flutter_pending_payment_parity` | Deferred |
+
+### 36. 微信/支付宝退款仅落 mock 单
+
+- 文件:行：`aftersales_service.go:635`（`ChannelRefundNo = "mock-..."`、`ChannelPayload={"mock":true,...}`）。
+- status：`Placeholder`
+- note：ADR-0020 人批「原路退回但渠道 mock」。余额腿真实入钱包；微信/支付宝只写 `wys_mall_refund` 成功行，不调真实退款 API，不产生渠道对账文件。买家侧到账需真实渠道退款专项。
+- 影响面：微信/支付宝支付的取消/退货，资金未真正退出商户号。
+- 解除条件：接微信 refund / 支付宝 trade.refund + 回调/对账，另开 Slice。
+
+### 37. IAP 支付/退款显式拒绝
+
+- 文件:行：`service.go:717`（`ErrIAPPaymentUnsupported`）、`aftersales_service.go:617`（`ErrIAPRefundUnsupported`）。
+- status：`Deferred`
+- note：Apple / 华为 IAP 不进入本地钱包结算，也不做 mock 退款；统一返回业务错误，避免假成功。详见 `docs/mall-mixed-payment.md`。
+- 影响面：IAP 订单无法在本 BFF 完成支付/退款闭环。
+- 解除条件：IAP 专项（服务端票据校验 + 渠道退款）。
+
+### 38. Flutter 支付 pending 跨仓适配
+
+- 文件:行：`../../my_ai_project` 在本机不存在（`ls` 为空）。
+- status：`Deferred`
+- note：后端已提供 `locked_qty` 可售口径、售后/发货/退款路由与错误码；Flutter 侧支付 pending、售后入口、商家后台未改。
+- 影响面：Flutter 用户暂时点不到新售后能力。
+- 解除条件：目标仓可用后按 `ma-X1` Brief 适配并 `dart analyze`。

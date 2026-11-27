@@ -224,6 +224,25 @@ func (r *PostgresRepository) CreateOrder(ctx context.Context, order *entity.WysM
 		if err := tx.Create(&items).Error; err != nil {
 			return err
 		}
+		// ma-9：下单即预占实体库存，可售 = stock_qty - locked_qty。
+		// 预占失败整单回滚，不再依赖服务层「先查后写」的非原子预检。
+		for _, it := range items {
+			if it.Kind != entity.MallKindPhysical {
+				continue
+			}
+			res := tx.Exec(`
+				UPDATE wys_mall_sku
+				SET locked_qty = locked_qty + ?, updated_at = now()
+				WHERE sku_id = ? AND deleted_at IS NULL AND status = ?
+				  AND stock_qty - locked_qty >= ?
+			`, it.Qty, it.SKUID, entity.MallSKUOn, it.Qty)
+			if res.Error != nil {
+				return res.Error
+			}
+			if res.RowsAffected == 0 {
+				return ErrStockInsufficient
+			}
+		}
 		from := (*int16)(nil)
 		log := entity.WysMallOrderLog{
 			OrderID:     order.OrderID,
@@ -263,7 +282,7 @@ func (r *PostgresRepository) ListOrdersByBuyer(ctx context.Context, buyerUserID 
 
 func (r *PostgresRepository) ListOrderItems(ctx context.Context, orderID int64) ([]entity.WysMallOrderItem, error) {
 	var items []entity.WysMallOrderItem
-	err := r.db.WithContext(ctx).Where("order_id = ?", orderID).Order("item_id").Find(&items).Error
+	err := txdb.DB(ctx, r.db).WithContext(ctx).Where("order_id = ?", orderID).Order("item_id").Find(&items).Error
 	return items, err
 }
 
@@ -278,7 +297,7 @@ func (r *PostgresRepository) ListOrderItemsByOrderIDs(ctx context.Context, order
 
 func (r *PostgresRepository) ListPayments(ctx context.Context, orderID int64) ([]entity.WysMallPayment, error) {
 	var rows []entity.WysMallPayment
-	err := r.db.WithContext(ctx).Where("order_id = ?", orderID).Order("payment_id").Find(&rows).Error
+	err := txdb.DB(ctx, r.db).WithContext(ctx).Where("order_id = ?", orderID).Order("payment_id").Find(&rows).Error
 	return rows, err
 }
 
@@ -318,16 +337,30 @@ func (r *PostgresRepository) PayOrderLocal(ctx context.Context, orderID int64, b
 		now := time.Now()
 		for _, it := range items {
 			if it.Kind == entity.MallKindPhysical {
-				res := tx.Exec(`
+				// 支付成功：实物从 stock_qty 实扣，同时释放下单时的 locked_qty。
+				// GREATEST 兼容 ma-9 之前创建、未预占的存量订单。
+				var afterQty int
+				res := tx.Raw(`
 					UPDATE wys_mall_sku
-					SET stock_qty = stock_qty - ?, updated_at = now()
+					SET stock_qty = stock_qty - ?,
+					    locked_qty = GREATEST(locked_qty - ?, 0),
+					    updated_at = now()
 					WHERE sku_id = ? AND deleted_at IS NULL AND stock_qty >= ?
-				`, it.Qty, it.SKUID, it.Qty)
+					RETURNING stock_qty
+				`, it.Qty, it.Qty, it.SKUID, it.Qty).Scan(&afterQty)
 				if res.Error != nil {
 					return res.Error
 				}
 				if res.RowsAffected == 0 {
 					return ErrStockInsufficient
+				}
+				if err := tx.Create(&entity.WysMallStockLog{
+					SKUID: it.SKUID, ProductID: it.ProductID, StoreID: order.StoreID,
+					BizType: entity.MallStockOutOrder, RefType: "order", RefID: order.OrderNo,
+					Delta: -it.Qty, BeforeQty: afterQty + it.Qty, AfterQty: afterQty,
+					OperatorUserID: buyerUserID,
+				}).Error; err != nil {
+					return err
 				}
 			} else if it.Kind == entity.MallKindVirtual {
 				var sku entity.WysMallSKU
@@ -391,6 +424,7 @@ func (r *PostgresRepository) PayOrderLocal(ctx context.Context, orderID int64, b
 				UserID:         buyerUserID,
 				PaymentChannel: entity.MallPayPoints,
 				Amount:         "0.00",
+				RefundedAmount: "0.00",
 				Status:         entity.MallPaymentSuccess,
 				ChannelTradeNo: &ptsTrade,
 				ChannelPayload: json.RawMessage(fmt.Sprintf(`{"points":%d}`, order.TotalPoints)),
@@ -412,6 +446,7 @@ func (r *PostgresRepository) PayOrderLocal(ctx context.Context, orderID int64, b
 				UserID:         buyerUserID,
 				PaymentChannel: channel,
 				Amount:         order.Amount,
+				RefundedAmount: "0.00",
 				Status:         entity.MallPaymentSuccess,
 				ChannelTradeNo: &cnyTrade,
 				ChannelPayload: json.RawMessage(`{}`),
@@ -501,6 +536,22 @@ func (r *PostgresRepository) CancelUnpaidOrder(ctx context.Context, orderID int6
 		if order.Status != entity.MallOrderUnpaid {
 			return ErrOrderNotCancelable
 		}
+		items, err := listOrderItemsTx(tx, orderID)
+		if err != nil {
+			return err
+		}
+		for _, it := range items {
+			if it.Kind != entity.MallKindPhysical {
+				continue
+			}
+			if err := tx.Exec(`
+				UPDATE wys_mall_sku
+				SET locked_qty = GREATEST(locked_qty - ?, 0), updated_at = now()
+				WHERE sku_id = ?
+			`, it.Qty, it.SKUID).Error; err != nil {
+				return err
+			}
+		}
 		from := entity.MallOrderUnpaid
 		now := time.Now()
 		if err := tx.Model(&entity.WysMallOrder{}).
@@ -547,6 +598,76 @@ func (r *PostgresRepository) CancelPaidOrder(ctx context.Context, orderID int64,
 		}
 		if order.Status != entity.MallOrderPaid {
 			return ErrOrderNotCancelable
+		}
+		items, err := listOrderItemsTx(tx, orderID)
+		if err != nil {
+			return err
+		}
+		// ADR-0021：仅「已付未履约」可取消，因此这里回补的是支付时实扣的库存，
+		// 并把已发出的兑换码回收成未使用；任一码不可回收就整单回滚（少卖优于白送）。
+		for _, it := range items {
+			switch it.Kind {
+			case entity.MallKindPhysical:
+				var sku entity.WysMallSKU
+				if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+					Where("sku_id = ?", it.SKUID).First(&sku).Error; err != nil {
+					return err
+				}
+				if err := tx.Exec(`
+					UPDATE wys_mall_sku SET stock_qty = stock_qty + ?, updated_at = now()
+					WHERE sku_id = ?
+				`, it.Qty, it.SKUID).Error; err != nil {
+					return err
+				}
+				if err := tx.Create(&entity.WysMallStockLog{
+					SKUID: it.SKUID, ProductID: it.ProductID, StoreID: order.StoreID,
+					BizType: entity.MallStockInCancel, RefType: "order", RefID: order.OrderNo,
+					Delta: it.Qty, BeforeQty: sku.StockQty, AfterQty: sku.StockQty + it.Qty,
+					OperatorUserID: buyerUserID,
+				}).Error; err != nil {
+					return err
+				}
+			case entity.MallKindVirtual:
+				var sku entity.WysMallSKU
+				if err := tx.Where("sku_id = ?", it.SKUID).First(&sku).Error; err != nil {
+					return err
+				}
+				if sku.DeliverType == nil {
+					return ErrInvalidKind
+				}
+				switch *sku.DeliverType {
+				case entity.MallDeliverContentURL:
+					if err := tx.Model(&entity.WysMallOrderItem{}).
+						Where("item_id = ?", it.ItemID).
+						Update("content_url", nil).Error; err != nil {
+						return err
+					}
+				case entity.MallDeliverRedeemCode:
+					var codes []entity.WysMallVirtualCode
+					if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+						Where("order_item_id = ? AND sku_id = ?", it.ItemID, it.SKUID).
+						Find(&codes).Error; err != nil {
+						return err
+					}
+					if len(codes) != it.Qty {
+						return ErrCodeNotRecoverable
+					}
+					for _, c := range codes {
+						if c.Status != entity.MallCodeIssued {
+							return ErrCodeNotRecoverable
+						}
+					}
+					if err := tx.Model(&entity.WysMallVirtualCode{}).
+						Where("order_item_id = ? AND status = ?", it.ItemID, entity.MallCodeIssued).
+						Updates(map[string]interface{}{
+							"status": entity.MallCodeUnused, "order_item_id": nil,
+						}).Error; err != nil {
+						return err
+					}
+				default:
+					return ErrInvalidKind
+				}
+			}
 		}
 		from := entity.MallOrderPaid
 		now := time.Now()

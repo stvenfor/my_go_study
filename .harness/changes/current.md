@@ -1,5 +1,32 @@
 # Current change (harness pointer)
 
+## 已实施（2026-11-25）：mall-aftersales（ma-1..ma-9 + ma-X2）
+
+- Role / Next: executor 按用户「全部实施」指令落地；**人复核**后再决定是否 commit/push。
+- 状态：后端 **Degraded**（渠道 mock + IAP 显式拒绝 + ma-X1 Flutter Deferred）；ma-2 schema 仍 Migrated。
+- 证据：[`2026-11-25-mall-aftersales-implementation.md`](../../docs/acceptance-records/2026-11-25-mall-aftersales-implementation.md)
+- 门：`go build all` 通过；`go -C app test ./internal/mall/ ./internal/delivery/http/router/` 通过；
+  `-tags=integration`（scratch 库 `p03_it`）通过；`ma_verify` up/down 幂等。
+- ma-X1 阻塞：`../../my_ai_project` 不存在，跨仓 Flutter 支付 pending 适配记 **Deferred**。
+- ADR-0021 已从「待批」改为「已实施（待人逐条复核）」。
+
+
+## 待批新提案（2026-11-25）：mall-aftersales（商城逆向履约与售后域）
+
+- Role / Next: **planner 已落盘，等人批**。队首两片 `ma-1` / `ma-2` 白名单零重叠可并行；
+  `ma-1` 动工前必须先批 `docs/adr/0021`（逆向履约回补库存）—— **唯一的阻塞门**。
+- 人裁范围：只做对象缺口（Shipment / Return / Refund / Inventory / Policy + 后台管理端），
+  **不做** Ontology 查询层 / Agent 工具 / Harness / Evaluation；退款原路退回但渠道 mock。
+- 产出：`plans/2026-11-25-mall-aftersales-program.md`、`plans/epics/mall-aftersales.md`、
+  `plans/slices/ma-1..ma-3.md`（3 份全量 Brief，余 8 片在 Epic backlog 待出）、
+  `docs/adr/0020`（人批，取代 0015）、`docs/adr/0021`（**待批**）、0015 已标 Superseded。
+- **两处取证更正（推翻 coordinator 上一轮说法，防下一个人按错前提写码）**：
+  1. ADR-0015 只管退款资金去向，**一字未提库存/兑换码**；我上轮把「取消不回补库存」归给它 = 误标 → 另出 0021。
+  2. 库存在 **`PayOrderLocal`**（`repo_postgres.go:323-324`）扣，不在下单时扣；`service.go:347` 只是预检。
+     所以 `CancelUnpaidOrder` 不回补是**正确**的，`CancelPaidOrder`（`:536-581`）不回补才是缺陷（少卖型库存泄漏）。
+- 本会话 `git status` 口径：coordinator 只产出规划文档 + ADR，**零 `.go` 改动、零 DDL、未 commit**。
+- 保留以下原有 hardening 指针与历史记录。
+
 ## 待批新提案（2026-11-18）
 
 - Role / Next: L0 Brief 已获人批；executor 已完成两域 PG 并发用例和复跑脚本 → reviewer/人补隔离 API 容量人证，验收状态 Partial。

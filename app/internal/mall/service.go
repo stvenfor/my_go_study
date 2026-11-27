@@ -28,6 +28,7 @@ import (
 // Service 商城用例。
 type Service struct {
 	repo      Repository
+	after     AftersalesRepository
 	accessSvc *access.Service
 	pointsSvc *points.Service
 	walletSvc *wallet.Service
@@ -37,8 +38,13 @@ type Service struct {
 }
 
 // NewService 创建。points / wallet 可为 nil。
+// 售后仓储通过类型断言装配：真实 Postgres 仓储全部实现，测试替身可只实现正向链路。
 func NewService(repo Repository, accessSvc *access.Service, pointsSvc *points.Service, walletSvc *wallet.Service) *Service {
-	return &Service{repo: repo, accessSvc: accessSvc, pointsSvc: pointsSvc, walletSvc: walletSvc}
+	s := &Service{repo: repo, accessSvc: accessSvc, pointsSvc: pointsSvc, walletSvc: walletSvc}
+	if after, ok := repo.(AftersalesRepository); ok {
+		s.after = after
+	}
+	return s
 }
 
 // WithPayment 注入 payment 域并把自己注册为该 ref_type 的核销器。
@@ -216,6 +222,10 @@ func (u *Service) GetShelfProduct(ctx context.Context, storeID int, productID in
 		if len(specs) == 0 {
 			specs = json.RawMessage(`{}`)
 		}
+		available := s.StockQty - s.LockedQty
+		if available < 0 {
+			available = 0
+		}
 		offers = append(offers, entity.MallSKUOffer{
 			SKUID:       s.SKUID,
 			Title:       s.Title,
@@ -223,7 +233,7 @@ func (u *Service) GetShelfProduct(ctx context.Context, storeID int, productID in
 			Price:       s.Price,
 			PricePoints: s.PricePoints,
 			PaymentMode: entity.MallSKUPaymentMode(s.Price, s.PricePoints),
-			StockQty:    s.StockQty,
+			StockQty:    available,
 			DeliverType: s.DeliverType,
 		})
 	}
@@ -438,12 +448,21 @@ func (u *Service) GetOrder(ctx context.Context, buyerUserID string, orderID int6
 	if err != nil {
 		return nil, err
 	}
-	return &entity.MallOrderDetail{
+	detail := &entity.MallOrderDetail{
 		Order:         *order,
 		Items:         items,
 		Payments:      pays,
 		PayDeadlineAt: entity.MallOrderPayDeadline(order.Status, order.CreatedAt),
-	}, nil
+	}
+	if u.after != nil {
+		if detail.Shipments, err = u.after.ListShipmentsByOrder(ctx, orderID); err != nil {
+			return nil, err
+		}
+		if detail.Returns, err = u.after.ListReturnsByOrder(ctx, orderID); err != nil {
+			return nil, err
+		}
+	}
+	return detail, nil
 }
 
 // ListOrders 买家分页列出自己的订单。statuses 为空表示全部；每个值必须在 0–4。
@@ -693,6 +712,10 @@ func (u *Service) settleLocal(ctx context.Context, buyerUserID string, orderID i
 	} else if needsPoints {
 		channel = entity.MallPayPoints
 	}
+	// ma-X2：IAP 收据校验未接，绝不允许「调用即标记已付」。等接入正式校验后放开。
+	if channel == entity.MallPayAppleIAP || channel == entity.MallPayHuaweiIAP {
+		return nil, ErrIAPPaymentUnsupported
+	}
 
 	ref := fmt.Sprintf("%d", orderID)
 	var detail *entity.MallOrderDetail
@@ -767,28 +790,41 @@ func (u *Service) CancelOrder(ctx context.Context, buyerUserID string, orderID i
 		if err != nil {
 			return err
 		}
-		if !entity.IsZeroMoney(row.Amount) {
+		// ADR-0020：退款按原支付渠道。余额回钱包、积分回积分账；
+		// 微信/支付宝落 mock 退款单（渠道 API 未接），IAP 直接拒绝。
+		if u.after != nil {
 			fen, err := entity.ParseYuanToFen(row.Amount)
 			if err != nil {
 				return fmt.Errorf("%w: 订单金额无法解析: %v", ErrRefundUnavailable, err)
 			}
-			if fen > 0 {
-				if u.walletSvc == nil {
+			if err := u.issueRefund(ctx, row, 0, fen, row.TotalPoints, row.OrderNo, buyerUserID, "order_cancel"); err != nil {
+				return err
+			}
+		} else {
+			// 测试替身没有售后仓储：保留旧的钱包/积分退款路径。
+			if !entity.IsZeroMoney(row.Amount) {
+				fen, err := entity.ParseYuanToFen(row.Amount)
+				if err != nil {
+					return fmt.Errorf("%w: 订单金额无法解析: %v", ErrRefundUnavailable, err)
+				}
+				if fen > 0 {
+					if u.walletSvc == nil {
+						return ErrRefundUnavailable
+					}
+					if _, err := u.walletSvc.Credit(ctx, buyerUserID, fen, entity.CashReasonMallRefund, ref); err != nil {
+						return err
+					}
+				}
+			}
+			// 退款对称：现金按 row.Amount 全额退、积分按 row.TotalPoints 全额退，
+			// 与实付现金 / 实扣积分一一对应；不做任何净额，也不调用 entity.PointsValueFen。
+			if row.TotalPoints > 0 {
+				if u.pointsSvc == nil {
 					return ErrRefundUnavailable
 				}
-				if _, err := u.walletSvc.Credit(ctx, buyerUserID, fen, entity.CashReasonMallRefund, ref); err != nil {
+				if _, err := u.pointsSvc.Credit(ctx, buyerUserID, row.TotalPoints, entity.PointsReasonMallRefund, ref); err != nil {
 					return err
 				}
-			}
-		}
-		// 退款对称：现金按 row.Amount 全额退、积分按 row.TotalPoints 全额退，
-		// 与实付现金 / 实扣积分一一对应；不做任何净额，也不调用 entity.PointsValueFen。
-		if row.TotalPoints > 0 {
-			if u.pointsSvc == nil {
-				return ErrRefundUnavailable
-			}
-			if _, err := u.pointsSvc.Credit(ctx, buyerUserID, row.TotalPoints, entity.PointsReasonMallRefund, ref); err != nil {
-				return err
 			}
 		}
 		cancelled = row

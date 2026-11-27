@@ -54,5 +54,28 @@ func (r *Router) Register(engine *gin.Engine) {
 		g.GET("/orders/:order_id", r.handler.GetOrder)
 		g.POST("/orders/:order_id/pay", r.handler.PayOrder)
 		g.POST("/orders/:order_id/cancel", r.handler.CancelOrder)
+		g.GET("/orders/:order_id/shipments", r.handler.ListOrderShipments)
+		g.POST("/orders/:order_id/returns", r.handler.ApplyReturn)
+
+		g.GET("/returns", r.handler.ListMyReturns)
+		g.GET("/returns/:return_id", r.handler.GetMyReturn)
+		g.POST("/returns/:return_id/cancel", r.handler.CancelReturn)
+		g.POST("/returns/:return_id/ship-back", r.handler.SubmitReturnTracking)
+
+		g.GET("/stores/:store_id/orders", r.handler.ListStoreOrders)
+		g.GET("/stores/:store_id/orders/:order_id", r.handler.GetStoreOrder)
+		g.POST("/stores/:store_id/orders/:order_id/shipments", r.handler.CreateShipment)
+		g.POST("/stores/:store_id/shipments/:shipment_id/received", r.handler.MarkShipmentReceived)
+		g.GET("/stores/:store_id/returns", r.handler.ListStoreReturns)
+		g.GET("/stores/:store_id/returns/:return_id", r.handler.GetStoreReturn)
+		g.POST("/stores/:store_id/returns/:return_id/review", r.handler.ReviewReturn)
+		g.POST("/stores/:store_id/returns/:return_id/received", r.handler.ReceiveReturn)
+		g.GET("/stores/:store_id/return-policies", r.handler.ListReturnPolicies)
+		g.PUT("/stores/:store_id/return-policies", r.handler.UpsertReturnPolicy)
+		g.GET("/stores/:store_id/manage/products", r.handler.ListManageProducts)
+		g.PATCH("/stores/:store_id/manage/products/:product_id", r.handler.UpdateProduct)
+		g.DELETE("/stores/:store_id/manage/products/:product_id", r.handler.DeleteProduct)
+		g.PATCH("/stores/:store_id/manage/skus/:sku_id", r.handler.UpdateSKU)
+		g.DELETE("/stores/:store_id/manage/skus/:sku_id", r.handler.DeleteSKU)
 	}
 }

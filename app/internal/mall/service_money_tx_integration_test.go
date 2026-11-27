@@ -33,9 +33,11 @@ import (
 var moneyTxTables = []any{
 	&entity.WysCashWallet{}, &entity.WysCashLedger{},
 	&entity.WysPointsWallet{}, &entity.WysPointsLedger{},
-	&entity.WysMallSKU{}, &entity.WysMallOrder{}, &entity.WysMallOrderItem{},
+	&entity.WysMallCategory{}, &entity.WysMallProduct{}, &entity.WysMallSKU{}, &entity.WysMallOrder{}, &entity.WysMallOrderItem{},
 	&entity.WysMallPayment{}, &entity.WysMallOrderLog{}, &entity.WysMallVirtualCode{},
-	&entity.WysMallAuditLog{},
+	&entity.WysMallAuditLog{}, &entity.WysMallRefund{},
+	&entity.WysMallShipment{}, &entity.WysMallReturn{}, &entity.WysMallReturnItem{},
+	&entity.WysMallReturnLog{}, &entity.WysMallReturnPolicy{}, &entity.WysMallStockLog{},
 	// 渠道支付流水：pay 包有自己的 EnsureSchema，但这里在同一 scratch 库建表更省事，
 	// 且能保证用例结束时和商城表一起被清掉。
 	&entity.WysPaymentRecord{}, &entity.WysPaymentReconcileDiff{},

@@ -112,6 +112,16 @@ func EnsurePackingDemo(db *gorm.DB) error {
 				return err
 			}
 		}
+		// 首页「联系客户」再补 2 条有名字的演示客户，合计 5 条。
+		for _, c := range []struct{ name, phone string }{
+			{"王建国", "13910001111"},
+			{"李婉婷", "13910002222"},
+		} {
+			row := entity.WysStoreCustomer{StoreID: storeID, DisplayName: c.name, Phone: c.phone}
+			if err := tx.Create(&row).Error; err != nil {
+				return err
+			}
+		}
 
 		if err := tx.Where("store_id = ?", storeID).Delete(&entity.WysAfterSalesAppointment{}).Error; err != nil {
 			return err
@@ -147,6 +157,80 @@ func EnsurePackingDemo(db *gorm.DB) error {
 			if err := tx.Create(&row).Error; err != nil {
 				return err
 			}
+		}
+
+		// 首页资讯：3 条演示文章。按标题判存，重跑幂等。
+		// 兼容 20261120120000 的 smallint status 旧形状（1 = 已发布）。
+		var legacyStatus bool
+		if err := tx.Raw(`
+			SELECT EXISTS (
+				SELECT 1 FROM information_schema.columns
+				WHERE table_schema = 'public' AND table_name = 'wys_articles'
+				  AND column_name = 'status' AND data_type = 'smallint'
+			)
+		`).Scan(&legacyStatus).Error; err != nil {
+			return err
+		}
+		var articleStatus any = "published"
+		if legacyStatus {
+			articleStatus = 1
+		}
+		articles := []struct{ title, summary, body, ago string }{
+			{"年末购车补贴政策解读", "国补与地方补贴叠加，年末换车窗口期怎么算。", "年末是厂商冲量节点，国补、地方补贴与门店优惠可以叠加。先确认旧车是否符合报废更新条件，再对比置换补贴额度，最后锁定开票时间。", "1 day"},
+			{"新能源冬季续航实测", "低温开暖风后的真实续航与补能建议。", "在 0℃ 左右的城市通勤场景，开暖风后实际续航普遍打七折。建议出发前预热电池、优先使用座椅加热，并把充电安排在行程结束前。", "3 day"},
+			{"二手车置换评估指南", "置换前先看懂残值、车况与手续三大变量。", "残值受品牌、车龄、里程和区域行情影响；车况重点看事故、泡水与维保记录；手续需备齐行驶证、登记证与保险单。三项清楚后再谈置换价。", "5 day"},
+		}
+		for _, a := range articles {
+			if err := tx.Exec(`
+				INSERT INTO wys_articles (author_id, title, summary, body, status, published_at)
+				SELECT ?, ?, ?, ?, ?, now() - ?::interval
+				WHERE NOT EXISTS (SELECT 1 FROM wys_articles WHERE title = ?)
+			`, user.UserID, a.title, a.summary, a.body, articleStatus, a.ago, a.title).Error; err != nil {
+				return err
+			}
+		}
+
+		// 公司数据指标：今日 / 昨日 / 本月各一行，主键冲突即保留原值。
+		if err := tx.Exec(`
+			INSERT INTO wys_home_metrics (user_id, store_id, period, customers, new_orders, deal_amount, test_drives)
+			VALUES
+			  (?, ?, 'today', 99, 2, 9998000.00, 15),
+			  (?, ?, 'yesterday', 88, 1, 7600000.00, 11),
+			  (?, ?, 'month', 2100, 36, 128000000.00, 320)
+			ON CONFLICT (user_id, store_id, period) DO NOTHING
+		`, user.UserID, storeID, user.UserID, storeID, user.UserID, storeID).Error; err != nil {
+			return err
+		}
+
+		// 数据台账：3 条演示收支。按 user_id+category+entry_date 查重，重跑幂等。
+		ledgerRows := []struct {
+			kind      string
+			category  string
+			amountFen int64
+			entryDate string
+			note      string
+		}{
+			{"income", "新车定金", 500000, "2026-09-24", "星越L 意向金"},
+			{"expense", "售后配件", 128050, "2026-09-23", "工单 AS-441"},
+			{"income", "二手车过户费", 1260000, "2026-09-22", ""},
+		}
+		for _, row := range ledgerRows {
+			if err := tx.Exec(`
+				INSERT INTO wys_home_ledger (user_id, store_id, entry_date, kind, category, amount_fen, note)
+				SELECT ?, ?, ?::date, ?, ?, ?, ?
+				WHERE NOT EXISTS (
+					SELECT 1 FROM wys_home_ledger
+					WHERE user_id = ? AND category = ? AND entry_date = ?::date
+				)
+			`, user.UserID, storeID, row.entryDate, row.kind, row.category, row.amountFen, row.note,
+				user.UserID, row.category, row.entryDate).Error; err != nil {
+				return err
+			}
+		}
+
+		// 首页本地静态内容（全部服务 / 搜索 / 热榜 / 学习报告 / 投资策略）后端化种子。
+		if err := seedHomeContent(tx, user.UserID); err != nil {
+			return err
 		}
 
 		return nil

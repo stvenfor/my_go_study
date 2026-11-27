@@ -235,6 +235,7 @@ type WysMallSKU struct {
 	Price       string          `json:"price" gorm:"type:numeric(10,2)"` // CNY
 	PricePoints int64           `json:"price_points" gorm:"column:price_points"`
 	StockQty    int             `json:"stock_qty"`
+	LockedQty   int             `json:"locked_qty"`
 	Version     int             `json:"version"`
 	Status      int16           `json:"status"`
 	DeliverType *int16          `json:"deliver_type,omitempty"`
@@ -303,6 +304,7 @@ type WysMallOrderItem struct {
 	Price        string          `json:"price" gorm:"type:numeric(10,2)"`
 	PricePoints  int64           `json:"price_points"`
 	Qty          int             `json:"qty"`
+	ReturnedQty  int             `json:"returned_qty"`
 	LineAmount   string          `json:"line_amount" gorm:"type:numeric(10,2)"`
 	LinePoints   int64           `json:"line_points"`
 	ContentURL   *string         `json:"content_url,omitempty"`
@@ -331,6 +333,7 @@ type WysMallPayment struct {
 	UserID         string          `json:"user_id" gorm:"size:64"`
 	PaymentChannel int16           `json:"payment_channel"`
 	Amount         string          `json:"amount" gorm:"type:numeric(10,2)"`
+	RefundedAmount string          `json:"refunded_amount" gorm:"type:numeric(10,2);default:0"`
 	Status         int16           `json:"status"`
 	ChannelTradeNo *string         `json:"channel_trade_no,omitempty"`
 	ChannelPayload json.RawMessage `json:"channel_payload" gorm:"type:jsonb"`
@@ -359,6 +362,8 @@ type MallOrderDetail struct {
 	Order         WysMallOrder       `json:"order"`
 	Items         []WysMallOrderItem `json:"items"`
 	Payments      []WysMallPayment   `json:"payments,omitempty"`
+	Shipments     []WysMallShipment  `json:"shipments,omitempty"`
+	Returns       []WysMallReturn    `json:"returns,omitempty"`
 	PayDeadlineAt *time.Time         `json:"pay_deadline_at,omitempty"`
 }
 

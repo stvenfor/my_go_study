@@ -37,6 +37,37 @@ func (ctrl *handler) ListTodoCards(c *gin.Context) {
 	response.Success(c, gin.H{"items": list})
 }
 
+// Dashboard GET /api/v1/home/dashboard 首页聚合看板。
+func (ctrl *handler) Dashboard(c *gin.Context) {
+	user, _, ok := authctx.SupabaseAuthContext(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, response.CodeUnauthorized, "未授权")
+		return
+	}
+	dashboard, err := ctrl.uc.Dashboard(c.Request.Context(), user.ID)
+	if err != nil {
+		writeHomeTodoError(c, err)
+		return
+	}
+	response.Success(c, dashboard)
+}
+
+// Ledger GET /api/v1/home/ledger?limit=20 数据台账（收支记录）。
+func (ctrl *handler) Ledger(c *gin.Context) {
+	user, _, ok := authctx.SupabaseAuthContext(c)
+	if !ok {
+		response.Error(c, http.StatusUnauthorized, response.CodeUnauthorized, "未授权")
+		return
+	}
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	items, err := ctrl.uc.Ledger(c.Request.Context(), user.ID, limit)
+	if err != nil {
+		writeHomeTodoError(c, err)
+		return
+	}
+	response.Success(c, gin.H{"items": items})
+}
+
 // ApplyToStore POST /api/v1/stores/:store_id/join-applications
 func (ctrl *handler) ApplyToStore(c *gin.Context) {
 	user, _, ok := authctx.SupabaseAuthContext(c)

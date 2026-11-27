@@ -353,9 +353,16 @@ func writeError(c *gin.Context, err error) {
 		response.Error(c, http.StatusForbidden, response.CodeForbidden, err.Error())
 	case errors.Is(err, ErrNotFound):
 		response.Error(c, http.StatusNotFound, response.CodeNotFound, err.Error())
-	case errors.Is(err, ErrOrderAlreadySettled):
+	case errors.Is(err, ErrOrderAlreadySettled),
+		errors.Is(err, ErrReturnStateInvalid),
+		errors.Is(err, ErrShipmentStateInvalid),
+		errors.Is(err, ErrReturnActiveExists),
+		errors.Is(err, ErrCodeNotRecoverable):
 		response.Error(c, http.StatusConflict, response.CodeInvalidParams, err.Error())
-	case errors.Is(err, ErrPayGatewayUnavailable):
+	case errors.Is(err, ErrPayGatewayUnavailable),
+		errors.Is(err, ErrAftersalesUnavailable),
+		errors.Is(err, ErrRefundUnavailable),
+		errors.Is(err, ErrIAPRefundUnsupported):
 		response.Error(c, http.StatusServiceUnavailable, response.CodeInternalError, err.Error())
 	case errors.Is(err, ErrInvalidChannel),
 		errors.Is(err, ErrInvalidKind),
@@ -375,6 +382,13 @@ func writeError(c *gin.Context, err error) {
 		errors.Is(err, ErrOrderNotCancelable),
 		errors.Is(err, ErrPaymentModeMixed),
 		errors.Is(err, ErrNeedCNYChannel),
+		errors.Is(err, ErrReturnNotAllowed),
+		errors.Is(err, ErrReturnQtyExceeded),
+		errors.Is(err, ErrReturnTypeInvalid),
+		errors.Is(err, ErrShipmentQtyExceeded),
+		errors.Is(err, ErrShipmentNoLines),
+		errors.Is(err, ErrTrackingIncomplete),
+		errors.Is(err, ErrIAPPaymentUnsupported),
 		errors.Is(err, points.ErrPointsInsufficient),
 		errors.Is(err, wallet.ErrCashInsufficient):
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, err.Error())

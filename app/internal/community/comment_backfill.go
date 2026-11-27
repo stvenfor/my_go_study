@@ -240,14 +240,16 @@ func runBackfillCoreSteps(ctx context.Context, db *gorm.DB, report *BackfillRepo
 	}
 
 	// subject：三类目标全量（含软删），确定性 ID + ON CONFLICT DO NOTHING。
+	// canonical target_id 是 uuid：历史库可能存在非 UUID 主键（如早期 bigint 文章），
+	// 这类目标无法映射为 subject，SQL 层显式过滤；posts/videos 的 uuid 主键下是 no-op。
 	subjects := make([]entity.WysCommentSubject, 0, 256)
-	if err := collectTargetSubjects(db, &subjects, entity.CommentTargetPost, `SELECT id, user_id FROM wys_posts`); err != nil {
+	if err := collectTargetSubjects(db, &subjects, entity.CommentTargetPost, `SELECT id, user_id FROM wys_posts`+uuidTargetOnly); err != nil {
 		return err
 	}
-	if err := collectTargetSubjects(db, &subjects, entity.CommentTargetVideo, `SELECT id, user_id FROM wys_short_videos`); err != nil {
+	if err := collectTargetSubjects(db, &subjects, entity.CommentTargetVideo, `SELECT id, user_id FROM wys_short_videos`+uuidTargetOnly); err != nil {
 		return err
 	}
-	if err := collectTargetSubjects(db, &subjects, entity.CommentTargetArticle, `SELECT id, author_id FROM wys_articles`); err != nil {
+	if err := collectTargetSubjects(db, &subjects, entity.CommentTargetArticle, `SELECT id, author_id FROM wys_articles`+uuidTargetOnly); err != nil {
 		return err
 	}
 
@@ -410,6 +412,9 @@ func verifyBackfillDestination(ctx context.Context, db *gorm.DB, report *Backfil
 	}
 	return db.WithContext(ctx).Raw(backfillExceptedCountSQL).Scan(&report.Excepted).Error
 }
+
+// uuidTargetOnly 只放行能表示为 canonical uuid target_id 的主键；非 UUID 历史主键跳过。
+const uuidTargetOnly = ` WHERE id::text ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'`
 
 // collectTargetSubjects 把 (id, author 列) 行变成 subject 行；query 由调用方给出三类目标的作者列。
 func collectTargetSubjects(db *gorm.DB, subjects *[]entity.WysCommentSubject, targetType, query string) error {

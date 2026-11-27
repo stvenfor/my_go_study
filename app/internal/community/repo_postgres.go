@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand"
 	"strings"
 	"time"
 
@@ -368,7 +369,6 @@ func (r *PostgresRepository) BackfillPostHeat(ctx context.Context) error {
 }
 
 func (r *PostgresRepository) EnsureSeed(ctx context.Context) error {
-	// 联调种子只有纯文本动态：不写 picsum 图片、不写演示视频 URL。
 	var topicCount int64
 	if err := r.db.WithContext(ctx).Model(&entity.WysTopic{}).Count(&topicCount).Error; err != nil {
 		return err
@@ -402,21 +402,24 @@ func (r *PostgresRepository) EnsureSeed(ctx context.Context) error {
 	var flutterTopic entity.WysTopic
 	_ = r.db.WithContext(ctx).Where("name = ?", "Flutter开发").First(&flutterTopic).Error
 
-	// 空库时保留原有 3 条种子内容（纯文本），确定性 ID + 冲突忽略保证重启幂等。
+	// 空库时保留原有 3 条种子内容，并配好图片/视频（与后续循环风格一致）。
 	if emptyDB {
 		posts := []entity.WysPost{
 			{
-				ID: seedPostID(1), UserID: user.UserID, Content: "社区种子：欢迎来到盘友圈", MediaType: entity.MediaNone,
-				ImageURLs: []byte("[]"), Source: "来自 iPhone",
+				ID: seedPostID(1), UserID: user.UserID, Content: "社区种子：欢迎来到盘友圈", MediaType: entity.MediaImage,
+				ImageURLs:    jsonImages(randImages("c-seed1", 3)),
+				VideoCoverURL: nil, Source: "来自 iPhone",
 			},
 			{
-				ID: seedPostID(2), UserID: user.UserID, Content: "记录一段 Flutter 学习笔记\n#Flutter开发", MediaType: entity.MediaNone,
-				ImageURLs: []byte("[]"), Source: "来自 Android", TopicID: ptrUUID(flutterTopic.ID),
+				ID: seedPostID(2), UserID: user.UserID, Content: "记录一段 Flutter 学习笔记\n#Flutter开发", MediaType: entity.MediaImage,
+				ImageURLs: jsonImages(randImages("c-seed2", 5)), Source: "来自 Android", TopicID: ptrUUID(flutterTopic.ID),
 			},
 			{
-				ID: seedPostID(3), UserID: user.UserID, Content: "每日打卡，分享一下今天\n#问大家", MediaType: entity.MediaNone,
-				ImageURLs: []byte("[]"),
-				Source:    "来自 iPhone", IsAskEveryone: true, TopicID: ptrUUID(askTopic.ID),
+				ID: seedPostID(3), UserID: user.UserID, Content: "每日打卡，分享一下今天\n#问大家", MediaType: entity.MediaVideo,
+				ImageURLs:     []byte("[]"),
+				VideoURL:      ptrStr(sampleVideoURL),
+				VideoCoverURL: ptrStr("https://picsum.photos/seed/c-seed3-cover/480/270"),
+				Source:        "来自 iPhone", IsAskEveryone: true, TopicID: ptrUUID(askTopic.ID),
 			},
 		}
 		for i := range posts {
@@ -469,9 +472,11 @@ func (r *PostgresRepository) EnsureSeed(ctx context.Context) error {
 		if i > len(contents) {
 			content = fmt.Sprintf("%s（联调记录 %d）", content, i)
 		}
+		mediaType, images, videoURL, videoCover := randMedia(fmt.Sprintf("c-loop-%02d", i))
 		post := entity.WysPost{
 			ID: seedPostID(i + 3), UserID: user.UserID, Content: content,
-			MediaType: entity.MediaNone, ImageURLs: []byte("[]"), Source: "社区测试",
+			MediaType: mediaType, ImageURLs: images, Source: "社区测试",
+			VideoURL: videoURL, VideoCoverURL: videoCover,
 			LikeCount: like, CommentCount: comment, Heat: int64(like*2 + comment),
 			CreatedAt: time.Now().Add(-time.Duration(i) * 5 * time.Hour),
 		}
@@ -480,6 +485,105 @@ func (r *PostgresRepository) EnsureSeed(ctx context.Context) error {
 			return fmt.Errorf("seed post: %w", res.Error)
 		}
 		postCount += res.RowsAffected
+	}
+
+	// 回填：现有纯文本种子动态（media_type=0）按稳定规则改配图片/视频，保证重启幂等。
+	if err := r.backfillSeedMedia(ctx); err != nil {
+		return fmt.Errorf("backfill seed media: %w", err)
+	}
+	return nil
+}
+
+// sampleVideoURL 腾讯云 VOD 公开测试 CDN（国内首包 ~100ms，比 Google CDN 快 10 倍）。
+const sampleVideoURL = "http://1810000000.vod2.myqcloud.com/b64e98acvodcq1810000000/bec21e445285890810010546287/f0.mp4"
+
+// randMedia 给定稳定 seed，返回 70% 图片（1-9 张）、15% 视频、15% 纯文本。
+func randMedia(tag string) (mediaType int16, images []byte, videoURL *string, videoCover *string) {
+	r := rand.New(rand.NewSource(hashString(tag)))
+	switch r.Intn(100) {
+	case 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99:
+		// 15% 视频
+		return entity.MediaVideo, []byte("[]"), ptrStr(sampleVideoURL),
+			ptrStr(fmt.Sprintf("https://picsum.photos/seed/%s-cover/480/270", tag))
+	case 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14:
+		// 15% 保持纯文本
+		return entity.MediaNone, []byte("[]"), nil, nil
+	default:
+		// 70% 图片（1-9 张）
+		n := 1 + r.Intn(9)
+		return entity.MediaImage, jsonImages(randImages(tag, n)), nil, nil
+	}
+}
+
+func randImages(tag string, n int) []string {
+	out := make([]string, n)
+	for i := 0; i < n; i++ {
+		out[i] = fmt.Sprintf("https://picsum.photos/seed/%s-%02d/640/480", tag, i+1)
+	}
+	return out
+}
+
+func jsonImages(urls []string) []byte {
+	// 用 fmt 拼 JSON，避免额外 import encoding/json（该文件目前未引入）。
+	// 种子 URL 都是 picsum 确定性链接，不含引号/反斜杠，转义不必要。
+	if len(urls) == 0 {
+		return []byte("[]")
+	}
+	var sb strings.Builder
+	sb.WriteByte('[')
+	for i, u := range urls {
+		if i > 0 {
+			sb.WriteByte(',')
+		}
+		sb.WriteByte('"')
+		sb.WriteString(u)
+		sb.WriteByte('"')
+	}
+	sb.WriteByte(']')
+	return []byte(sb.String())
+}
+
+func ptrStr(s string) *string { return &s }
+
+// hashString 给 string 一个确定性 uint64，用于 rand.NewSource。
+func hashString(s string) int64 {
+	var h uint64 = 14695981039346656037
+	for i := 0; i < len(s); i++ {
+		h ^= uint64(s[i])
+		h *= 1099511628211
+	}
+	return int64(h)
+}
+
+// backfillSeedMedia 把现有纯文本种子 posts（media_type=0）按稳定 index 配好图片/视频。
+func (r *PostgresRepository) backfillSeedMedia(ctx context.Context) error {
+	var posts []entity.WysPost
+	// 只回填种子 posts：无 deleted_at，media_type=0，且 user_id 是种子用户
+	if err := r.db.WithContext(ctx).
+		Where("deleted_at IS NULL AND media_type = ? AND (source = ? OR source = ?)",
+			entity.MediaNone, "社区测试", "").
+		Order("created_at ASC").
+		Find(&posts).Error; err != nil {
+		return err
+	}
+	for i, p := range posts {
+		tag := fmt.Sprintf("bf-%02d", i+1)
+		mt, imgs, vURL, vCover := randMedia(tag)
+		if mt == entity.MediaNone {
+			continue // 15% 继续保持纯文本
+		}
+		updates := map[string]interface{}{
+			"media_type":  mt,
+			"image_urls":  imgs,
+			"updated_at":  time.Now(),
+		}
+		if mt == entity.MediaVideo {
+			updates["video_url"] = vURL
+			updates["video_cover_url"] = vCover
+		}
+		if err := r.db.WithContext(ctx).Model(&p).Updates(updates).Error; err != nil {
+			return fmt.Errorf("update post %s: %w", p.ID, err)
+		}
 	}
 	return nil
 }

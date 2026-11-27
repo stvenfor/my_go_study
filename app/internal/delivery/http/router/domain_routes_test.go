@@ -90,10 +90,11 @@ POST /api/v1/new-car-follow-files/:file_id/logs
 POST /api/v1/purchase-calculator/quote
 POST /api/v1/used-car-orders`
 
-// batch3Want 批 3（电商 + 社区 6 域）基线，51 条。
+// batch3Want 批 3（电商 + 社区 6 域）基线，74 条。
 // 前 50 条由脚本从 mall_routes.go / membership_routes.go / payment_routes.go /
 // community_routes.go / short_video_routes.go / transaction_routes.go 机械提取；
-// `POST /api/v1/short-videos/:id/review` 是 parity-p0-4（人工放行入口）新增的第 51 条。
+// 其中 `POST /api/v1/short-videos/:id/review` 是 parity-p0-4（人工放行入口）新增；
+// 末尾 21 条是 mall 售后/发货/商家订单/后台商品（ma-1..ma-9）。
 // 注意 transaction 是两组（/transactions legacy + /transactions/manage 统一格式）。
 const batch3Want = `DELETE /api/v1/community/posts/:id
 DELETE /api/v1/community/posts/:id/like
@@ -147,7 +148,28 @@ POST /api/v1/short-videos/:id/view
 POST /api/v1/transactions
 POST /api/v1/transactions/manage
 PUT /api/v1/transactions/:id
-PUT /api/v1/transactions/manage/:id`
+PUT /api/v1/transactions/manage/:id
+GET /api/v1/mall/orders/:order_id/shipments
+POST /api/v1/mall/orders/:order_id/returns
+GET /api/v1/mall/returns
+GET /api/v1/mall/returns/:return_id
+POST /api/v1/mall/returns/:return_id/cancel
+POST /api/v1/mall/returns/:return_id/ship-back
+GET /api/v1/mall/stores/:store_id/orders
+GET /api/v1/mall/stores/:store_id/orders/:order_id
+POST /api/v1/mall/stores/:store_id/orders/:order_id/shipments
+POST /api/v1/mall/stores/:store_id/shipments/:shipment_id/received
+GET /api/v1/mall/stores/:store_id/returns
+GET /api/v1/mall/stores/:store_id/returns/:return_id
+POST /api/v1/mall/stores/:store_id/returns/:return_id/review
+POST /api/v1/mall/stores/:store_id/returns/:return_id/received
+GET /api/v1/mall/stores/:store_id/return-policies
+PUT /api/v1/mall/stores/:store_id/return-policies
+GET /api/v1/mall/stores/:store_id/manage/products
+PATCH /api/v1/mall/stores/:store_id/manage/products/:product_id
+DELETE /api/v1/mall/stores/:store_id/manage/products/:product_id
+PATCH /api/v1/mall/stores/:store_id/manage/skus/:sku_id
+DELETE /api/v1/mall/stores/:store_id/manage/skus/:sku_id`
 
 func batch1Routers(sessionAuth gin.HandlerFunc) []shared.Registrable {
 	return []shared.Registrable{
@@ -275,7 +297,7 @@ func batch3Routers(sessionAuth gin.HandlerFunc) []shared.Registrable {
 	}
 }
 
-// TestBatch3DomainRoutes 批 3 六域注册的路由必须与基线逐条一致（51 条）。
+// TestBatch3DomainRoutes 批 3 六域注册的路由必须与基线逐条一致（72 条）。
 func TestBatch3DomainRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()

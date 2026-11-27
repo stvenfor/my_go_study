@@ -31,19 +31,25 @@ import (
 	"app/internal/access"
 	"app/internal/after_sales"
 	"app/internal/article"
+	"app/internal/club"
 	"app/internal/community"
 	"app/internal/deal_invoice"
 	"app/internal/home"
+	"app/internal/life_service"
 	"app/internal/mall"
 	"app/internal/membership"
+	"app/internal/mine_service"
+	"app/internal/music"
 	"app/internal/new_car_follow"
 	"app/internal/payment"
 	"app/internal/points"
 	"app/internal/purchase_calculator"
+	"app/internal/region"
 	"app/internal/schemaboot"
 	"app/internal/shared"
 	"app/internal/short_video"
 	"app/internal/transaction"
+	"app/internal/transliter"
 	"app/internal/used_car"
 	"app/internal/wallet"
 
@@ -136,6 +142,12 @@ func run() error {
 			{Name: "二手车业务单表", Fn: func() error { return used_car.EnsureSchema(db) }},
 			{Name: "新车跟进档案表", Fn: func() error { return new_car_follow.EnsureSchema(db) }},
 			{Name: "售后专区表", Fn: func() error { return after_sales.EnsureSchema(db) }},
+			{Name: "音乐曲目表", Fn: func() error { return music.EnsureSchema(db) }},
+			{Name: "我的服务内容表", Fn: func() error { return mine_service.EnsureSchema(db) }},
+			{Name: "生活服务内容表", Fn: func() error { return life_service.EnsureSchema(db) }},
+			{Name: "车友会表", Fn: func() error { return club.EnsureSchema(db) }},
+			{Name: "跟读 Feed 表", Fn: func() error { return transliter.EnsureSchema(db) }},
+			{Name: "行政区划表", Fn: func() error { return region.EnsureSchema(db) }},
 			{Name: "社区搜索索引", Fn: func() error { return community.EnsureSearchIndexes(db) }},
 			{Name: "极光设备表", Fn: func() error { return postgres.EnsurePushDeviceSchema(db) }},
 			{Name: "融云 IM 表", Fn: func() error { return postgres.EnsureImSchema(db) }},
@@ -458,6 +470,21 @@ func run() error {
 		}
 	}
 
+	// 内容域：音乐 / 我的服务 / 生活服务 / 车友会 / 跟读 Feed / 行政区划。
+	// 只依赖 DB；种子仅在非 prod 环境写入，避免真实环境出现演示内容。
+	musicSvc := music.NewService(music.NewPostgresRepository(db))
+	seedIfLab(labSeeds, log, "音乐曲目种子", func() error { return music.EnsureSeed(db) })
+	mineSvc := mine_service.NewService(mine_service.NewPostgresRepository(db))
+	seedIfLab(labSeeds, log, "我的服务内容种子", func() error { return mine_service.EnsureSeed(db) })
+	lifeSvc := life_service.NewService(life_service.NewPostgresRepository(db))
+	seedIfLab(labSeeds, log, "生活服务内容种子", func() error { return life_service.EnsureSeed(db) })
+	clubSvc := club.NewService(club.NewPostgresRepository(db))
+	seedIfLab(labSeeds, log, "车友会种子", func() error { return club.EnsureSeed(db) })
+	transliterSvc := transliter.NewService(transliter.NewPostgresRepository(db))
+	seedIfLab(labSeeds, log, "跟读 Feed 种子", func() error { return transliter.EnsureSeed(db) })
+	regionSvc := region.NewService(region.NewPostgresRepository(db))
+	seedIfLab(labSeeds, log, "行政区划种子", func() error { return region.EnsureSeed(db) })
+
 	userHandler := handler.NewUserHandler(sessionAuthUC, deviceSessionUC, phoneOTPUC, wechatLoginUC, huaweiLoginUC)
 
 	// paymentSvc 在业务装配段已建好（带流水仓储），此处不再另起无仓储实例。
@@ -543,6 +570,16 @@ func run() error {
 	if paymentSvc != nil {
 		domainRouters = append(domainRouters, payment.NewRouter(paymentSvc, sessionAuth, accountGate))
 	}
+
+	// 内容域路由（音乐 / 我的服务 / 生活服务 / 车友会 / 跟读 Feed / 行政区划）。
+	domainRouters = append(domainRouters,
+		music.NewRouter(musicSvc, sessionAuth, accountGate),
+		mine_service.NewRouter(mineSvc, sessionAuth, accountGate),
+		life_service.NewRouter(lifeSvc, sessionAuth, accountGate),
+		club.NewRouter(clubSvc, sessionAuth, accountGate),
+		transliter.NewRouter(transliterSvc, sessionAuth, accountGate),
+		region.NewRouter(regionSvc, sessionAuth, accountGate),
+	)
 
 	engine := router.Setup(router.Options{
 		Log:                log,
