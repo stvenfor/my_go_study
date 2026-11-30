@@ -2,6 +2,7 @@ package rongcloud
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
@@ -44,6 +45,11 @@ func NewClient(cfg Config) *Client {
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{Timeout: 10 * time.Second}
 	}
+	httpClient := *cfg.HTTPClient
+	httpClient.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	cfg.HTTPClient = &httpClient
 	if strings.TrimSpace(cfg.APIBaseURL) == "" {
 		cfg.APIBaseURL = defaultAPIBase
 	}
@@ -90,8 +96,8 @@ func (c *Client) GetToken(ctx context.Context, userID, name, portraitURI string)
 	if strings.TrimSpace(out.Token) == "" {
 		return TokenResult{}, fmt.Errorf("rongcloud getToken empty token")
 	}
-	if strings.TrimSpace(out.UserID) == "" {
-		out.UserID = userID
+	if out.UserID != userID {
+		return TokenResult{}, fmt.Errorf("rongcloud getToken userId mismatch")
 	}
 	return out, nil
 }
@@ -230,17 +236,21 @@ func (c *Client) DismissGroup(ctx context.Context, groupID, operatorUserID strin
 }
 
 func (c *Client) postForm(ctx context.Context, path string, form url.Values, dest any) error {
-	nonce := strconv.FormatInt(time.Now().UnixNano()%1e15, 10)
-	if len(nonce) > 18 {
-		nonce = nonce[:18]
+	var random [8]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return err
 	}
+	nonce := hex.EncodeToString(random[:])
 	ts := strconv.FormatInt(time.Now().UnixMilli(), 10)
 	sig := sha1Hex(c.cfg.AppSecret + nonce + ts)
 
 	endpoint := strings.TrimRight(c.cfg.APIBaseURL, "/") + path
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
-		return err
+		return fmt.Errorf("rongcloud invalid endpoint")
+	}
+	if req.URL.Scheme != "https" || req.URL.User != nil {
+		return fmt.Errorf("rongcloud endpoint requires HTTPS without URL credentials")
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("App-Key", strings.TrimSpace(c.cfg.AppKey))
@@ -250,21 +260,21 @@ func (c *Client) postForm(ctx context.Context, path string, form url.Values, des
 
 	resp, err := c.cfg.HTTPClient.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("rongcloud request failed")
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("rongcloud http %d", resp.StatusCode)
+	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("rongcloud http %d: %s", resp.StatusCode, truncate(string(body), 200))
+		return fmt.Errorf("rongcloud response read failed")
 	}
 	if dest == nil {
 		return nil
 	}
 	if err := json.Unmarshal(body, dest); err != nil {
-		return fmt.Errorf("rongcloud decode: %w", err)
+		return fmt.Errorf("rongcloud invalid response")
 	}
 	return nil
 }
@@ -272,11 +282,4 @@ func (c *Client) postForm(ctx context.Context, path string, form url.Values, des
 func sha1Hex(s string) string {
 	sum := sha1.Sum([]byte(s))
 	return hex.EncodeToString(sum[:])
-}
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n]
 }

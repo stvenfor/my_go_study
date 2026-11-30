@@ -214,6 +214,7 @@ func (c ShortVideoConfig) ShortVideoAutoAllowUnreviewed(appEnv string) bool {
 
 // ServerConfig HTTP 服务配置。
 type ServerConfig struct {
+	Host string `mapstructure:"host"`
 	Port int    `mapstructure:"port"`
 	Mode string `mapstructure:"mode"`
 }
@@ -891,6 +892,7 @@ func Load(configPath, env string) (*Config, error) {
 	v.AutomaticEnv()
 
 	// 常用环境变量映射
+	_ = v.BindEnv("server.host", "SERVER_HOST")
 	_ = v.BindEnv("server.port", "SERVER_PORT")
 	_ = v.BindEnv("grpc.enabled", "GRPC_ENABLED")
 	_ = v.BindEnv("grpc.port", "GRPC_PORT")

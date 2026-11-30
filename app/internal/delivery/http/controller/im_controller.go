@@ -34,6 +34,7 @@ func NewImController(
 
 // CreateSession POST /api/v1/im/session
 func (ctrl *ImController) CreateSession(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	user, _, ok := supabaseAuthContext(c)
 	if !ok {
 		response.Error(c, http.StatusUnauthorized, response.CodeUnauthorized, "未登录")
@@ -57,7 +58,7 @@ func (ctrl *ImController) CreateSession(c *gin.Context) {
 			response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, "用户无效")
 			return
 		}
-		response.Error(c, http.StatusBadGateway, response.CodeInternalError, err.Error())
+		response.Error(c, http.StatusBadGateway, response.CodeInternalError, "融云签发失败，请稍后重试")
 		return
 	}
 	response.Success(c, out)

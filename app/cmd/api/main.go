@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -602,7 +603,7 @@ func run() error {
 		DomainRouters:      domainRouters,
 	})
 	server := &http.Server{
-		Addr:              fmt.Sprintf(":%d", cfg.Server.Port),
+		Addr:              net.JoinHostPort(cfg.Server.Host, fmt.Sprint(cfg.Server.Port)),
 		Handler:           engine,
 		ReadHeaderTimeout: 10 * time.Second,
 	}

@@ -31,12 +31,14 @@ func TestClient_GetToken_NotConfigured(t *testing.T) {
 
 func TestClient_GetToken_OK(t *testing.T) {
 	var sawAuth bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/user/getToken.json" {
 			t.Fatalf("path %s", r.URL.Path)
 		}
-		if r.Header.Get("App-Key") == "" || r.Header.Get("Signature") == "" {
-			t.Fatal("missing auth headers")
+		nonce, timestamp := r.Header.Get("Nonce"), r.Header.Get("Timestamp")
+		if r.Header.Get("App-Key") != "appkey" || len(nonce) != 16 || len(timestamp) != 13 ||
+			r.Header.Get("Signature") != sha1Hex("secret"+nonce+timestamp) {
+			t.Error("incorrect auth headers")
 		}
 		sawAuth = true
 		_ = r.ParseForm()
@@ -68,7 +70,7 @@ func TestClient_GetToken_OK(t *testing.T) {
 }
 
 func TestClient_GetToken_SkipsDataPortrait(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = r.ParseForm()
 		if r.Form.Get("portraitUri") != "" {
 			t.Fatalf("data: portrait should be skipped, got %q", r.Form.Get("portraitUri"))
@@ -85,7 +87,7 @@ func TestClient_GetToken_SkipsDataPortrait(t *testing.T) {
 }
 
 func TestClient_GetToken_Non200(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"code": 1002, "token": ""})
 	}))
 	defer srv.Close()
@@ -93,5 +95,30 @@ func TestClient_GetToken_Non200(t *testing.T) {
 	_, err := c.GetToken(context.Background(), "u", "n", "")
 	if err == nil || !strings.Contains(err.Error(), "code=1002") {
 		t.Fatalf("want code error, got %v", err)
+	}
+}
+
+func TestClient_GetToken_DoesNotSendCredentialsToPlaintextOrRedirect(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("unexpected request to the plaintext endpoint")
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer target.Close()
+	redirect := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+	}))
+	defer redirect.Close()
+
+	for _, tc := range []struct {
+		url, want string
+	}{
+		{target.URL, "requires HTTPS"},
+		{redirect.URL, "http 307"},
+	} {
+		client := NewClient(Config{AppKey: "k", AppSecret: "s", APIBaseURL: tc.url, HTTPClient: redirect.Client()})
+		_, err := client.GetToken(context.Background(), "u", "n", "")
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("expected %q, got %v", tc.want, err)
+		}
 	}
 }
