@@ -9,6 +9,9 @@ MODULES := model common core app
 MAIN_PATH := ./cmd/api
 WORKER_PATH := ./cmd/worker
 BIN_DIR := bin
+# protoc 插件（protoc-gen-go / protoc-gen-go-grpc）装在 $(go env GOPATH)/bin，
+# make 的子 shell 默认 PATH 往往不含它，这里统一补上，避免 `make proto` 误报「未安装」。
+export PATH := $(shell go env GOPATH)/bin:$(PATH)
 # 飞书富文本页推送：lark-cli 路径 + 目标文档 obj_token
 LARK_CLI ?= lark-cli
 FEISHU_AUTH_DOC ?= KIsUdqqRfocxiYxuzhHcUKFYnlh
@@ -16,13 +19,12 @@ FEISHU_AUTH_DOC ?= KIsUdqqRfocxiYxuzhHcUKFYnlh
 
 proto:
 	@command -v protoc >/dev/null 2>&1 || { echo "需要 protoc: brew install protobuf"; exit 1; }
-	@command -v protoc-gen-go >/dev/null 2>&1 || { echo "需要: go install google.golang.org/protobuf/cmd/protoc-gen-go@latest"; exit 1; }
-	@command -v protoc-gen-go-grpc >/dev/null 2>&1 || { echo "需要: go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest"; exit 1; }
-	mkdir -p $(APP_DIR)/api/gen/go
-	protoc --proto_path=$(APP_DIR)/api/proto \
+	@command -v protoc-gen-go >/dev/null 2>&1 || { echo "需要: go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.35.2"; exit 1; }
+	@command -v protoc-gen-go-grpc >/dev/null 2>&1 || { echo "需要: go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.5.1"; exit 1; }
+	@mkdir -p $(APP_DIR)/api/gen/go
+	find $(APP_DIR)/api/proto -name '*.proto' -print0 | xargs -0 protoc --proto_path=$(APP_DIR)/api/proto \
 		--go_out=$(APP_DIR)/api/gen/go --go_opt=module=app/api/gen/go \
-		--go-grpc_out=$(APP_DIR)/api/gen/go --go-grpc_opt=module=app/api/gen/go \
-		$(APP_DIR)/api/proto/analytics/v1/analytics.proto
+		--go-grpc_out=$(APP_DIR)/api/gen/go --go-grpc_opt=module=app/api/gen/go
 
 run:
 	./scripts/load-env.sh go -C $(APP_DIR) run $(MAIN_PATH)
