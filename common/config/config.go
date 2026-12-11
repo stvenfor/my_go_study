@@ -165,8 +165,15 @@ func (c CsAgentConfig) RequestTimeout() time.Duration {
 }
 
 // ElasticsearchConfig 交易全文索引（空 URL 表示关闭）。
+//
+// 索引命名：物理索引 = `<index_prefix>_v1`，对外只认别名 `<index_prefix>`。
+// mapping 变更时升版本号并 reindex，别名一次切换，调用方无需改 URL。
 type ElasticsearchConfig struct {
-	URL string `mapstructure:"url"`
+	URL            string `mapstructure:"url"`
+	Username       string `mapstructure:"username"`
+	Password       string `mapstructure:"password"`
+	IndexPrefix    string `mapstructure:"index_prefix"`
+	TimeoutSeconds int    `mapstructure:"timeout_seconds"`
 }
 
 // Enabled 是否配置了 ES。
@@ -177,6 +184,22 @@ func (e ElasticsearchConfig) Enabled() bool {
 // BaseURL 去掉尾斜杠。
 func (e ElasticsearchConfig) BaseURL() string {
 	return strings.TrimRight(strings.TrimSpace(e.URL), "/")
+}
+
+// IndexPrefixOrDefault 索引前缀 / 别名，默认 transactions。
+func (e ElasticsearchConfig) IndexPrefixOrDefault() string {
+	if p := strings.TrimSpace(e.IndexPrefix); p != "" {
+		return p
+	}
+	return "transactions"
+}
+
+// Timeout 单次请求超时，默认 5s。
+func (e ElasticsearchConfig) Timeout() time.Duration {
+	if e.TimeoutSeconds > 0 {
+		return time.Duration(e.TimeoutSeconds) * time.Second
+	}
+	return 5 * time.Second
 }
 
 // CommunityConfig 社区动态。

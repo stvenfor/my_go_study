@@ -34,6 +34,22 @@ var (
 			Help: "Failed best-effort Elasticsearch index/delete for transactions.",
 		},
 	)
+	// ESSearchTotal 交易搜索请求结果（ok/degraded/unavailable/error）。
+	ESSearchTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "es_transaction_search_total",
+			Help: "Elasticsearch transaction search requests by result.",
+		},
+		[]string{"result"},
+	)
+	// ESOutboxRelayTotal 搜索 outbox 投递结果（processed/failed/dead）。
+	ESOutboxRelayTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "es_outbox_relay_total",
+			Help: "Search outbox relay outcomes (processed/failed/dead).",
+		},
+		[]string{"result"},
+	)
 	// DegradedPathsTotal 统计「能返回成功但没做真事」的降级路径命中次数，
 	// 标签取值与 docs/placeholder-inventory.md 的条目名一一对应。
 	DegradedPathsTotal = prometheus.NewCounterVec(
@@ -52,6 +68,8 @@ func init() {
 		HTTPRequestsTotal,
 		HTTPRequestDuration,
 		ESTransactionIndexFailures,
+		ESSearchTotal,
+		ESOutboxRelayTotal,
 		DegradedPathsTotal,
 	)
 }

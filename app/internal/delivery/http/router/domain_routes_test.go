@@ -90,7 +90,7 @@ POST /api/v1/new-car-follow-files/:file_id/logs
 POST /api/v1/purchase-calculator/quote
 POST /api/v1/used-car-orders`
 
-// batch3Want 批 3（电商 + 社区 6 域）基线，74 条。
+// batch3Want 批 3（电商 + 社区 6 域）基线，75 条。
 // 前 50 条由脚本从 mall_routes.go / membership_routes.go / payment_routes.go /
 // community_routes.go / short_video_routes.go / transaction_routes.go 机械提取；
 // 其中 `POST /api/v1/short-videos/:id/review` 是 parity-p0-4（人工放行入口）新增；
@@ -114,6 +114,7 @@ GET /api/v1/mall/orders/:order_id
 GET /api/v1/mall/stores/:store_id/products
 GET /api/v1/mall/stores/:store_id/products/:product_id
 GET /api/v1/membership/me
+GET /api/v1/search/transactions
 GET /api/v1/short-videos
 GET /api/v1/short-videos/:id
 GET /api/v1/short-videos/profile

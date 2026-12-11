@@ -36,11 +36,31 @@ func applyAmountFromFen(t *entity.Transaction) {
 
 type PostgresRepository struct {
 	db *gorm.DB
+	// outbox 为真时，Create/Update/Delete 在写事务内落 search_outbox（P1）。
+	outbox bool
+}
+
+// PostgresOption 构造选项。
+type PostgresOption func(*PostgresRepository)
+
+// WithSearchOutbox 开启事务内 outbox（需先执行 20261211121000 迁移）。
+// 开启后 Service 不再同步写 ES，由 OutboxRelay 异步投递。
+func WithSearchOutbox(enabled bool) PostgresOption {
+	return func(r *PostgresRepository) { r.outbox = enabled }
 }
 
 // NewPostgresRepository 创建 transactions 仓储。
-func NewPostgresRepository(db *gorm.DB) Repository {
-	return &PostgresRepository{db: db}
+func NewPostgresRepository(db *gorm.DB, opts ...PostgresOption) Repository {
+	r := &PostgresRepository{db: db}
+	for _, opt := range opts {
+		opt(r)
+	}
+	return r
+}
+
+// CommitsSearchOutbox 供 Service 能力探测：true 表示索引事件随写事务提交。
+func (r *PostgresRepository) CommitsSearchOutbox() bool {
+	return r != nil && r.outbox
 }
 
 func (r *PostgresRepository) List(ctx context.Context, _, userID string, filter entity.TransactionFilter) ([]entity.Transaction, error) {
@@ -125,6 +145,18 @@ func (r *PostgresRepository) Create(ctx context.Context, _, userID string, input
 		CreatedAt: &now,
 		UpdatedAt: &now,
 	}
+	if r.outbox {
+		err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := tx.Create(&item).Error; err != nil {
+				return fmt.Errorf("创建 transaction 失败: %w", err)
+			}
+			return enqueueSearchIndex(tx, &item)
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &item, nil
+	}
 	if err := r.db.WithContext(ctx).Create(&item).Error; err != nil {
 		return nil, fmt.Errorf("创建 transaction 失败: %w", err)
 	}
@@ -174,6 +206,23 @@ func (r *PostgresRepository) Update(ctx context.Context, _, userID string, id in
 	now := time.Now().UTC()
 	updates["updated_at"] = now
 
+	if r.outbox {
+		err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			if err := tx.Model(&item).Updates(updates).Error; err != nil {
+				return fmt.Errorf("更新 transaction 失败: %w", err)
+			}
+			if err := tx.First(&item, item.ID).Error; err != nil {
+				return fmt.Errorf("刷新 transaction 失败: %w", err)
+			}
+			applyAmountFromFen(&item)
+			return enqueueSearchIndex(tx, &item)
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &item, nil
+	}
+
 	if err := r.db.WithContext(ctx).Model(&item).Updates(updates).Error; err != nil {
 		return nil, fmt.Errorf("更新 transaction 失败: %w", err)
 	}
@@ -189,6 +238,23 @@ func (r *PostgresRepository) Delete(ctx context.Context, _, userID string, id in
 	if err != nil {
 		return err
 	}
+	if r.outbox {
+		err = r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			result := tx.Where("id = ? AND user_id = ?", id, uid).Delete(&entity.Transaction{})
+			if result.Error != nil {
+				return fmt.Errorf("删除 transaction 失败: %w", result.Error)
+			}
+			if result.RowsAffected == 0 {
+				return fmt.Errorf("交易记录不存在")
+			}
+			return enqueueSearchDelete(tx, id, uid)
+		})
+		if err != nil {
+			return err
+		}
+		return nil
+	}
+
 	result := r.db.WithContext(ctx).Where("id = ? AND user_id = ?", id, uid).Delete(&entity.Transaction{})
 	if result.Error != nil {
 		return fmt.Errorf("删除 transaction 失败: %w", result.Error)

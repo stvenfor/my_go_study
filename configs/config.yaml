@@ -90,8 +90,13 @@ queue:
     channel: realtime:fanout
 
 # 交易全文（空 url 关闭；lan-up 默认 http://elasticsearch:9200）
+# 物理索引 <index_prefix>_v1 + 别名 <index_prefix>；改 mapping 时升版本号再 reindex。
 elasticsearch:
   url: ""
+  username: ""
+  password: ""
+  index_prefix: "transactions"
+  timeout_seconds: 5
 
 # 定时任务（每小时系统通知，需 make run-worker）
 scheduler:

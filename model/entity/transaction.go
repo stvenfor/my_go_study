@@ -16,9 +16,9 @@ type Transaction struct {
 	UserID   *string `json:"user_id,omitempty" gorm:"size:64;index;column:user_id"`
 	Type     string  `json:"type" gorm:"size:32;not null"`
 	Category string  `json:"category" gorm:"size:64;not null"`
-	// Amount 对外口径：元。存储口径是 AmountFen（整数分）。
-	// 读路径以 AmountFen 为准覆盖本字段（见 repo_postgres.applyAmountFromFen）；
-	// 本字段仍映射旧列 amount，用于双写，以及「库尚未回填」时的回落读。
+	// Amount 对外口径：元。DB 列为 DECIMAL(12,2) NOT NULL DEFAULT 0.00
+	// （见 migrations/20261211120000_transaction_amount_decimal.up.sql）。
+	// 存储口径仍双写 AmountFen（整数分）；读路径以 AmountFen 为准覆盖本字段。
 	Amount float64 `json:"amount" gorm:"not null"`
 	// AmountFen 存储口径：整数分，不出 JSON（对外契约不变）。
 	// nil 表示该库尚未跑迁移/回填 → 读路径保留上面 amount 列的值，不会把 NULL 读成 0 元。

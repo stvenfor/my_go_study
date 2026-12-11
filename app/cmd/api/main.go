@@ -203,6 +203,8 @@ func run() error {
 	var communitySvc *community.Service
 	var shortVideoSvc *short_video.Service
 	var transactionSvc *transaction.Service
+	// transactionOutbox 本地 Postgres 写路径启用事务 outbox（需 search_outbox 表已迁移）。
+	transactionOutbox := false
 	var addressController *controller.AddressController
 	var sbClient *pkgsb.Client
 	var jpushController *controller.JPushController
@@ -285,7 +287,13 @@ func run() error {
 		purchaseCalcSvc = purchase_calculator.NewService(purchase_calculator.NewPostgresRepository(db))
 		seedIfLab(labSeeds, log, "购车金融产品种子", func() error { return purchase_calculator.EnsureSeed(db) })
 		seedIfLab(labSeeds, log, "商城种子商品（门店1 ≥35 条）", func() error { return mall.EnsureSeed(db) })
-		transactionSvc = transaction.NewService(transaction.NewPostgresRepository(db))
+		transactionOutbox = cfg.Elasticsearch.Enabled()
+		if transactionOutbox && !db.Migrator().HasTable("search_outbox") {
+			log.Warn("search_outbox 表不存在（未执行 20261211121000 迁移），交易搜索回退同步 best-effort 写 ES")
+			transactionOutbox = false
+		}
+		transactionSvc = transaction.NewService(transaction.NewPostgresRepository(db,
+			transaction.WithSearchOutbox(transactionOutbox)))
 		log.Info("Auth provider=local（本机 Postgres Auth + 业务表）")
 		if phones := cfg.Auth.DevTestPhones(); len(phones) > 0 {
 			log.Info("测试 OTP 账号已启用（多端 session 豁免）",
@@ -313,13 +321,32 @@ func run() error {
 	}
 
 	if transactionSvc != nil && cfg.Elasticsearch.Enabled() {
-		txES := transaction.NewESStore(cfg.Elasticsearch.BaseURL())
+		txES := transaction.NewESStore(cfg.Elasticsearch.BaseURL(),
+			transaction.WithBasicAuth(cfg.Elasticsearch.Username, cfg.Elasticsearch.Password),
+			transaction.WithIndexPrefix(cfg.Elasticsearch.IndexPrefixOrDefault()),
+			transaction.WithTimeout(cfg.Elasticsearch.Timeout()),
+		)
 		if err := txES.EnsureIndex(context.Background()); err != nil {
 			log.Warn("Elasticsearch transactions 索引准备失败（写路径降级，搜索可能 503）", zap.Error(err))
 		} else {
-			log.Info("Elasticsearch transactions 索引已就绪", zap.String("url", cfg.Elasticsearch.BaseURL()))
+			log.Info("Elasticsearch transactions 索引已就绪",
+				zap.String("url", cfg.Elasticsearch.BaseURL()),
+				zap.String("alias", txES.Alias()),
+				zap.String("index", txES.IndexName()),
+			)
+			if err := txES.Ping(context.Background()); err != nil {
+				log.Warn("Elasticsearch 探活失败（搜索将返回 503）", zap.Error(err))
+			}
 		}
 		transactionSvc.SetSearchStore(txES, log)
+
+		// outbox relay 只在本地 Postgres 写路径下启动（Supabase 仓储仍走同步 best-effort）。
+		if transactionOutbox {
+			relayCtx, relayCancel := context.WithCancel(context.Background())
+			defer relayCancel()
+			go transaction.NewOutboxRelay(db, txES, log).Run(relayCtx)
+			log.Info("搜索 outbox relay 已启动")
+		}
 	}
 
 	if businessEnabled {

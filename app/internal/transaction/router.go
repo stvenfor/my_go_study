@@ -27,8 +27,8 @@ func NewRouter(svc *Service, sessionAuth, accountGate gin.HandlerFunc) *Router {
 	}
 }
 
-// Register 挂载 /api/v1/transactions 与 /api/v1/transactions/manage（共 11 条），
-// 对照切片前 transaction_routes.go 基线。
+// Register 挂载 /api/v1/transactions、/api/v1/transactions/manage 与
+// /api/v1/search/transactions（共 12 条），对照切片前 transaction_routes.go 基线。
 //
 // 两组风格并存是历史兼容要求，勿合并：
 //   - /transactions         → Flutter 二手车 App 实际调用的 legacy 格式
@@ -60,5 +60,12 @@ func (r *Router) Register(engine *gin.Engine) {
 		manageGroup.GET("/:id", r.handler.Get)
 		manageGroup.PUT("/:id", r.handler.Update)
 		manageGroup.DELETE("/:id", r.handler.Delete)
+	}
+
+	// 全文搜索（统一信封 + 过滤/游标/高亮；legacy 裸 body 接口保留在 /transactions/search）
+	searchGroup := v1.Group("/search")
+	searchGroup.Use(chain...)
+	{
+		searchGroup.GET("/transactions", r.handler.SearchPage)
 	}
 }

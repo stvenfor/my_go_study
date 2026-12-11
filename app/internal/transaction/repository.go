@@ -29,5 +29,6 @@ type Repository interface {
 type SearchStore interface {
 	Index(ctx context.Context, t *entity.Transaction) error
 	Delete(ctx context.Context, id int64) error
-	Search(ctx context.Context, userID, q string, limit int) ([]entity.Transaction, error)
+	SearchPage(ctx context.Context, query SearchQuery) (*SearchResult, error)
+	Bulk(ctx context.Context, actions []BulkAction) error
 }

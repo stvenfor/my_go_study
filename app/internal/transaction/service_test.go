@@ -49,12 +49,21 @@ func (m *mockSearchStore) Delete(_ context.Context, _ int64) error {
 	m.deleted++
 	return nil
 }
-func (m *mockSearchStore) Search(_ context.Context, userID, q string, _ int) ([]entity.Transaction, error) {
-	m.searchUID = userID
-	m.searchQ = q
-	uid := userID
-	return []entity.Transaction{{ID: 1, UserID: &uid, Type: "expense", Category: "餐饮", Note: &q}}, nil
+func (m *mockSearchStore) SearchPage(_ context.Context, q SearchQuery) (*SearchResult, error) {
+	m.searchUID = q.UserID
+	m.searchQ = q.Q
+	uid := q.UserID
+	return &SearchResult{
+		Items: []SearchHit{{Transaction: entity.Transaction{ID: 1, UserID: &uid, Type: "expense", Category: "餐饮", Note: &q.Q}}},
+		Total: 1,
+	}, nil
 }
+func (m *mockSearchStore) Bulk(context.Context, []BulkAction) error { return nil }
+
+// outboxRepo 模拟「写事务内已落 outbox」的 Postgres 仓储。
+type outboxRepo struct{ stubTxRepo }
+
+func (outboxRepo) CommitsSearchOutbox() bool { return true }
 
 func TestTransactionCreateIndexesBestEffort(t *testing.T) {
 	uc := NewService(stubTxRepo{})
@@ -97,5 +106,20 @@ func TestTransactionSearchUnavailable(t *testing.T) {
 	_, err := uc.Search(context.Background(), "u", "q", 10)
 	if !errors.Is(err, ErrSearchUnavailable) {
 		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestTransactionCreateSkipsInlineIndexWhenOutboxCommitted(t *testing.T) {
+	uc := NewService(outboxRepo{})
+	store := &mockSearchStore{}
+	uc.SetSearchStore(store, nil)
+
+	if _, err := uc.Create(context.Background(), "tok", "u1", entity.CreateTransactionInput{
+		Type: "expense", Category: "餐饮", Amount: 10, Date: "2026-09-28",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if store.indexed != 0 {
+		t.Fatalf("outbox 仓储不应再同步写 ES, indexed=%d", store.indexed)
 	}
 }

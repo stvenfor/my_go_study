@@ -38,10 +38,19 @@ func NewService(repo Repository) *Service {
 }
 
 // SetSearchStore 挂载 ES；store 可为 nil。
-// ponytail: 同步索引无 outbox；ES 失败只打日志+指标，写路径不回滚。升级：事务 outbox / 异步补偿。
+//
+// 两种同步策略（由仓储能力决定）：
+//   - Postgres 仓储 + outbox：写事务内落 search_outbox，后台 relay 批量推 ES（至少一次）；
+//   - Supabase/其它仓储：退回同步 best-effort 写 ES（失败只打日志+指标，不回滚）。
 func (u *Service) SetSearchStore(store SearchStore, log *zap.Logger) {
 	u.store = store
 	u.log = log
+}
+
+// commitsSearchOutbox 仓储是否已在写事务内落 outbox；是则 Service 不再同步写 ES。
+func (u *Service) commitsSearchOutbox() bool {
+	c, ok := u.repo.(interface{ CommitsSearchOutbox() bool })
+	return ok && c.CommitsSearchOutbox()
 }
 
 func (u *Service) List(ctx context.Context, accessToken, userID string, filter entity.TransactionFilter) ([]entity.Transaction, error) {
@@ -61,7 +70,9 @@ func (u *Service) Create(ctx context.Context, accessToken, userID string, input 
 	if err != nil {
 		return nil, err
 	}
-	u.bestEffortIndex(ctx, item)
+	if !u.commitsSearchOutbox() {
+		u.bestEffortIndex(ctx, item)
+	}
 	return item, nil
 }
 
@@ -70,7 +81,9 @@ func (u *Service) Update(ctx context.Context, accessToken, userID string, id int
 	if err != nil {
 		return nil, err
 	}
-	u.bestEffortIndex(ctx, item)
+	if !u.commitsSearchOutbox() {
+		u.bestEffortIndex(ctx, item)
+	}
 	return item, nil
 }
 
@@ -78,16 +91,31 @@ func (u *Service) Delete(ctx context.Context, accessToken, userID string, id int
 	if err := u.repo.Delete(ctx, accessToken, userID, id); err != nil {
 		return err
 	}
-	u.bestEffortDelete(ctx, id)
+	if !u.commitsSearchOutbox() {
+		u.bestEffortDelete(ctx, id)
+	}
 	return nil
 }
 
-// Search 全文搜索；强制仅会话 user_id（由调用方传入 session user）。
+// Search 兼容旧接口：q + limit，无高亮/游标。仍强制仅会话 user_id。
 func (u *Service) Search(ctx context.Context, userID, q string, limit int) ([]entity.Transaction, error) {
+	res, err := u.SearchPage(ctx, SearchQuery{UserID: userID, Q: q, Size: limit, Sort: SortDateDesc})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]entity.Transaction, 0, len(res.Items))
+	for _, hit := range res.Items {
+		items = append(items, hit.Transaction)
+	}
+	return items, nil
+}
+
+// SearchPage 分页搜索（过滤 + search_after 游标 + 高亮）。
+func (u *Service) SearchPage(ctx context.Context, query SearchQuery) (*SearchResult, error) {
 	if u.store == nil {
 		return nil, ErrSearchUnavailable
 	}
-	return u.store.Search(ctx, userID, q, limit)
+	return u.store.SearchPage(ctx, query)
 }
 
 func (u *Service) bestEffortIndex(ctx context.Context, item *entity.Transaction) {
