@@ -7,6 +7,9 @@ server:
 grpc:
   enabled: true
   port: 9090
+  # 内部服务调用凭证（catalog/order 互调）：留空 = 关闭内部放行。
+  # 生产必须通过 GRPC_INTERNAL_TOKEN 注入，不要写进仓库。
+  internal_token: ""
 
 # 小视频审核：默认拒绝直到人工放行（reject_until_manual）
 # 联调演示请在 config.dev/lan.yaml 覆盖成 auto_allow_local_only
@@ -113,6 +116,18 @@ email:
   from: ""
   # 拼邮件里的可点击链接，如 https://app.example.com
   base_url: ""
+
+# 商品 / 订单拆分开关。mode=monolith 时行为与拆分前完全一致。
+#   monolith        直连 mall.Service（默认，回滚用）
+#   catalog_remote  商品读路径走 catalog gRPC
+#   full            商品与订单读写都走 gRPC（库存预留表生效）
+mall_split:
+  mode: monolith
+  # 留空 = 本进程 gRPC 端口（P2 同进程验证）；P4 独立部署时填 127.0.0.1:9091 / :9092
+  catalog_addr: ""
+  order_addr: ""
+  timeout_ms: 800
+  reserve_ttl_seconds: 900
 
 # 交易全文（空 url 关闭；lan-up 默认 http://elasticsearch:9200）
 # 物理索引 <index_prefix>_v1 + 别名 <index_prefix>；改 mapping 时升版本号再 reindex。

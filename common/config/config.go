@@ -35,6 +35,7 @@ type Config struct {
 	ThirdParty    ThirdPartyConfig    `mapstructure:"third_party"`
 	Elasticsearch ElasticsearchConfig `mapstructure:"elasticsearch"`
 	Email         EmailConfig         `mapstructure:"email"`
+	MallSplit     MallSplitConfig     `mapstructure:"mall_split"`
 	CsAgent       CsAgentConfig       `mapstructure:"cs_agent"`
 	RAG           RAGConfig           `mapstructure:"rag"`
 
@@ -248,6 +249,9 @@ type ServerConfig struct {
 type GRPCConfig struct {
 	Enabled bool `mapstructure:"enabled"`
 	Port    int  `mapstructure:"port"`
+	// InternalToken 内部服务调用凭证：带上它的请求跳过用户鉴权（catalog/order 互调）。
+	// 留空 = 不启用内部放行，此时跨服务调用会被当成未登录拒绝。
+	InternalToken string `mapstructure:"internal_token"`
 }
 
 // DatabaseConfig PostgreSQL 连接配置。
@@ -786,6 +790,66 @@ type EmailConfig struct {
 
 // Configured 是否配置了真实 SMTP。
 func (e EmailConfig) Configured() bool { return strings.TrimSpace(e.SMTPHost) != "" }
+
+// MallSplitConfig 商品 / 订单拆分开关。
+//
+// Mode 取值：
+//   - monolith（默认）：api 直连 mall.Service，gRPC 入口只用于并行验证；
+//   - catalog_remote：商品读路径走 catalog gRPC client；
+//   - full：商品与订单读写都走 gRPC（库存预留表生效）。
+//
+// 回滚方式：把 mode 改回 monolith 并重启，无需回滚数据。
+type MallSplitConfig struct {
+	Mode           string `mapstructure:"mode"`
+	CatalogAddr    string `mapstructure:"catalog_addr"`
+	OrderAddr      string `mapstructure:"order_addr"`
+	TimeoutMS      int    `mapstructure:"timeout_ms"`
+	ReserveTTLSecs int    `mapstructure:"reserve_ttl_seconds"`
+}
+
+const (
+	MallSplitMonolith      = "monolith"
+	MallSplitCatalogRemote = "catalog_remote"
+	MallSplitFull          = "full"
+)
+
+// NormalizedMode 未配置或非法值一律回落 monolith（安全默认）。
+func (c MallSplitConfig) NormalizedMode() string {
+	switch strings.ToLower(strings.TrimSpace(c.Mode)) {
+	case MallSplitCatalogRemote:
+		return MallSplitCatalogRemote
+	case MallSplitFull:
+		return MallSplitFull
+	default:
+		return MallSplitMonolith
+	}
+}
+
+// UseRemoteCatalog 商品读路径是否走远程 catalog。
+func (c MallSplitConfig) UseRemoteCatalog() bool {
+	return c.NormalizedMode() != MallSplitMonolith
+}
+
+// UseRemoteOrder 订单写路径是否走远程 order 服务。
+func (c MallSplitConfig) UseRemoteOrder() bool {
+	return c.NormalizedMode() == MallSplitFull
+}
+
+// Timeout 单次 RPC 超时，默认 800ms：下单链路宁可快速失败，也不吃长尾。
+func (c MallSplitConfig) Timeout() time.Duration {
+	if c.TimeoutMS > 0 {
+		return time.Duration(c.TimeoutMS) * time.Millisecond
+	}
+	return 800 * time.Millisecond
+}
+
+// ReserveTTL 库存预留有效期，默认 15 分钟（与订单支付超时对齐）。
+func (c MallSplitConfig) ReserveTTL() time.Duration {
+	if c.ReserveTTLSecs > 0 {
+		return time.Duration(c.ReserveTTLSecs) * time.Second
+	}
+	return 15 * time.Minute
+}
 
 // SMTPAddr 返回 host:port（port<=0 取 587，即 submission 端口）。
 func (e EmailConfig) SMTPAddr() string {

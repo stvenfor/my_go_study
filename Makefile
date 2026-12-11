@@ -32,6 +32,13 @@ run:
 run-worker:
 	./scripts/load-env.sh go -C $(APP_DIR) run $(WORKER_PATH)
 
+# 拆分后的独立服务（P4）：只开 gRPC，需先配置 grpc.internal_token
+run-catalog:
+	./scripts/load-env.sh go -C $(APP_DIR) run ./cmd/catalog
+
+run-order:
+	./scripts/load-env.sh go -C $(APP_DIR) run ./cmd/order
+
 build:
 	@mkdir -p $(BIN_DIR)
 	go -C $(APP_DIR) build -o ../$(BIN_DIR)/api $(MAIN_PATH)
@@ -51,6 +58,10 @@ check-go:
 	  *) printf '需要 Go 1.26.x（当前 %s）。请用 PATH=/usr/local/go/bin:$$PATH GOTOOLCHAIN=local make <target>\n' "$${got}" >&2; exit 1 ;; \
 	esac
 
+# 商品 / 订单拆分边界：依赖单向 + 表所有权（纯 grep，不依赖 Go 工具链）
+check-boundaries:
+	./scripts/check-module-boundaries.sh
+
 # 整个工作区（4 个模块）编译；替代已失效的 `go build ./...`
 build-all: check-go
 	go build all
@@ -63,7 +74,7 @@ test-all:
 		( cd $$m && go test ./... -count=1 ) || exit 1; \
 	done
 
-test: check-go
+test: check-go check-boundaries
 	@for m in $(MODULES); do \
 		echo ">>> go test ./... in $$m"; \
 		( cd $$m && go test ./... -count=1 ) || exit 1; \

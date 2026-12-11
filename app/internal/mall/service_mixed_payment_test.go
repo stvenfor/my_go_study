@@ -47,7 +47,7 @@ func (r *mixedOrderRepo) GetProduct(_ context.Context, id int64) (*entity.WysMal
 	return &cp, nil
 }
 
-func (r *mixedOrderRepo) CreateOrder(_ context.Context, o *entity.WysMallOrder, items []entity.WysMallOrderItem) error {
+func (r *mixedOrderRepo) CreateOrder(_ context.Context, o *entity.WysMallOrder, items []entity.WysMallOrderItem, _ bool) error {
 	cp := *o
 	cp.CreatedAt = time.Now() // 模拟 DB 默认值：否则 expireUnpaidIfNeeded 会把零值时间当成已超时
 	r.order = &cp

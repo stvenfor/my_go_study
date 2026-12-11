@@ -5,6 +5,8 @@ import (
 	"net"
 
 	analyticsv1 "app/api/gen/go/analytics/v1"
+	catalogv1 "app/api/gen/go/catalog/v1"
+	orderv1 "app/api/gen/go/order/v1"
 	grpcauth "app/internal/delivery/grpc/interceptor"
 	"app/internal/usecase"
 	"go.uber.org/zap"
@@ -26,6 +28,9 @@ type Options struct {
 	Log           *zap.Logger
 	Authenticator *grpcauth.Authenticator
 	AnalyticsUC   *usecase.AnalyticsUsecase
+	// Catalog / Order 为 nil 时不注册（拆分未启用时的默认形态）。
+	Catalog *CatalogServer
+	Order   *OrderServer
 }
 
 // NewServer 创建并注册服务（尚未 Listen）。
@@ -36,9 +41,6 @@ func NewServer(opts Options) (*Server, error) {
 	if opts.Authenticator == nil {
 		return nil, fmt.Errorf("缺少 gRPC Authenticator")
 	}
-	if opts.AnalyticsUC == nil {
-		return nil, fmt.Errorf("缺少 AnalyticsUsecase")
-	}
 	log := opts.Log
 	if log == nil {
 		log = zap.NewNop()
@@ -47,7 +49,15 @@ func NewServer(opts Options) (*Server, error) {
 	gs := grpc.NewServer(
 		grpc.UnaryInterceptor(opts.Authenticator.UnaryServerInterceptor()),
 	)
-	analyticsv1.RegisterAnalyticsServiceServer(gs, NewAnalyticsServer(opts.AnalyticsUC))
+	if opts.AnalyticsUC != nil {
+		analyticsv1.RegisterAnalyticsServiceServer(gs, NewAnalyticsServer(opts.AnalyticsUC))
+	}
+	if opts.Catalog != nil {
+		catalogv1.RegisterCatalogServiceServer(gs, opts.Catalog)
+	}
+	if opts.Order != nil {
+		orderv1.RegisterOrderServiceServer(gs, opts.Order)
+	}
 	reflection.Register(gs)
 
 	lis, err := net.Listen("tcp", fmt.Sprintf(":%d", opts.Port))

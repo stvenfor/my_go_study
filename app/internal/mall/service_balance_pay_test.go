@@ -49,7 +49,7 @@ func (r *payOrderRepo) GetOrder(_ context.Context, orderID int64) (*entity.WysMa
 	return &cp, nil
 }
 
-func (r *payOrderRepo) PayOrderLocal(_ context.Context, orderID int64, buyerUserID string, channel int16, channelTradeNo string) (*entity.MallOrderDetail, error) {
+func (r *payOrderRepo) PayOrderLocal(_ context.Context, orderID int64, buyerUserID string, channel int16, channelTradeNo string, _ bool) (*entity.MallOrderDetail, error) {
 	if r.failPay {
 		return nil, ErrStockInsufficient
 	}
@@ -72,7 +72,7 @@ func (r *payOrderRepo) CancelPaidOrder(_ context.Context, orderID int64, buyerUs
 	return &cp, nil
 }
 
-func (r *payOrderRepo) CancelUnpaidOrder(_ context.Context, orderID int64, buyerUserID string) (*entity.WysMallOrder, error) {
+func (r *payOrderRepo) CancelUnpaidOrder(_ context.Context, orderID int64, buyerUserID string, _ bool) (*entity.WysMallOrder, error) {
 	return nil, ErrOrderNotCancelable
 }
 

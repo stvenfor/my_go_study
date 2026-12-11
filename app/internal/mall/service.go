@@ -18,10 +18,12 @@ import (
 	"time"
 
 	"app/internal/access"
+	"app/internal/catalog"
 	"app/internal/payment"
 	"app/internal/points"
 	"app/internal/wallet"
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 	"model/entity"
 )
 
@@ -35,16 +37,33 @@ type Service struct {
 	// pay 渠道支付网关（微信/支付宝）。为 nil 时渠道支付直接报错，
 	// 不再保留「本地标记已付」的退路。
 	pay *payment.Service
+	// remoteCatalog 非 nil 时商品读路径走 gRPC（mall_split.mode != monolith）。
+	remoteCatalog catalog.Service
+	// remoteStock 为 true 时库存走 catalog 三段式（预留/确认/释放），
+	// 本地仓储的 locked_qty / stock_qty 一律不动（mall_split.mode = full）。
+	remoteStock bool
+	// reserveTTL 远程库存预留有效期，与订单支付超时对齐。
+	reserveTTL time.Duration
+	// log 拆分模式下确认/释放失败只能记日志（对账兜底），故需要 logger。
+	log *zap.Logger
 }
 
 // NewService 创建。points / wallet 可为 nil。
 // 售后仓储通过类型断言装配：真实 Postgres 仓储全部实现，测试替身可只实现正向链路。
 func NewService(repo Repository, accessSvc *access.Service, pointsSvc *points.Service, walletSvc *wallet.Service) *Service {
-	s := &Service{repo: repo, accessSvc: accessSvc, pointsSvc: pointsSvc, walletSvc: walletSvc}
+	s := &Service{repo: repo, accessSvc: accessSvc, pointsSvc: pointsSvc, walletSvc: walletSvc, log: zap.NewNop()}
 	if after, ok := repo.(AftersalesRepository); ok {
 		s.after = after
 	}
 	return s
+}
+
+// WithLogger 注入日志（拆分模式下库存确认/释放失败必须留痕）。
+func (u *Service) WithLogger(l *zap.Logger) *Service {
+	if u != nil && l != nil {
+		u.log = l
+	}
+	return u
 }
 
 // WithPayment 注入 payment 域并把自己注册为该 ref_type 的核销器。
@@ -199,6 +218,9 @@ func (u *Service) AddVirtualCodes(ctx context.Context, actorID string, skuID int
 
 // GetShelfProduct 买家读一门店的在售商品及上架规格。下架、错店、已删都当不存在。
 func (u *Service) GetShelfProduct(ctx context.Context, storeID int, productID int64) (*entity.MallProductDetail, error) {
+	if u.remoteCatalog != nil {
+		return u.getShelfProductRemote(ctx, storeID, productID)
+	}
 	if storeID <= 0 {
 		return nil, access.ErrInvalidStoreID
 	}
@@ -242,6 +264,9 @@ func (u *Service) GetShelfProduct(ctx context.Context, storeID int, productID in
 
 // ListShelfItems 买家分页浏览在售扁平行。page 从 1 起，默认每页 10。
 func (u *Service) ListShelfItems(ctx context.Context, storeID, page, size int) ([]entity.MallShelfItem, int64, error) {
+	if u.remoteCatalog != nil {
+		return u.listShelfItemsRemote(ctx, storeID, page, size)
+	}
 	if storeID <= 0 {
 		return nil, 0, access.ErrInvalidStoreID
 	}
@@ -315,6 +340,11 @@ func (u *Service) CreateOrder(ctx context.Context, buyerUserID string, in Create
 	}
 	if in.StoreID <= 0 {
 		return nil, access.ErrInvalidStoreID
+	}
+	// full 模式：库存与价格快照由 catalog.ReserveAndQuote 一次性给出（三段式第一步），
+	// 本地只落订单与订单项，绝不碰 stock_qty / locked_qty。
+	if u.remoteStock {
+		return u.createOrderWithRemoteStock(ctx, buyerUserID, in, key)
 	}
 
 	var items []entity.WysMallOrderItem
@@ -393,7 +423,7 @@ func (u *Service) CreateOrder(ctx context.Context, buyerUserID string, in Create
 	}
 
 	order := &entity.WysMallOrder{
-		OrderNo:        "O" + strings.ReplaceAll(uuid.NewString(), "-", "")[:20],
+		OrderNo:        newMallOrderNo(),
 		StoreID:        in.StoreID,
 		BuyerUserID:    buyerUserID,
 		IdempotencyKey: key,
@@ -410,7 +440,7 @@ func (u *Service) CreateOrder(ctx context.Context, buyerUserID string, in Create
 		order.ReceiverPhone = &ph
 		order.ReceiverAddress = &addr
 	}
-	if err := u.repo.CreateOrder(ctx, order, items); err != nil {
+	if err := u.repo.CreateOrder(ctx, order, items, !u.remoteStock); err != nil {
 		// 并发幂等：唯一约束冲突时再读一次。
 		if existing, e2 := u.repo.FindOrderByIdempotency(ctx, buyerUserID, key); e2 == nil && existing != nil {
 			return u.GetOrder(ctx, buyerUserID, existing.OrderID)
@@ -624,8 +654,10 @@ func (u *Service) SettleChannelPaid(ctx context.Context, refType, refID string, 
 	if err != nil {
 		return err
 	}
-	return u.repo.WithTx(ctx, func(ctx context.Context) error {
-		locked, err := u.repo.LockOrderForSettle(ctx, orderID, rec.UserID)
+	var locked *entity.WysMallOrder
+	err = u.repo.WithTx(ctx, func(ctx context.Context) error {
+		var err error
+		locked, err = u.repo.LockOrderForSettle(ctx, orderID, rec.UserID)
 		if err != nil {
 			return err
 		}
@@ -644,9 +676,16 @@ func (u *Service) SettleChannelPaid(ctx context.Context, refType, refID string, 
 				return err
 			}
 		}
-		_, err = u.repo.PayOrderLocal(ctx, orderID, rec.UserID, channel, rec.OutTradeNo)
+		_, err = u.repo.PayOrderLocal(ctx, orderID, rec.UserID, channel, rec.OutTradeNo, !u.remoteStock)
 		return err
 	})
+	if err != nil {
+		return err
+	}
+	// 事务提交后才确认远程库存：确认失败不能回滚资金核销（钱已经收了），
+	// 由 order 进程的对账任务把 reserved → confirmed 补齐。
+	u.confirmRemoteStock(locked)
+	return nil
 }
 
 // mallPayChannelName 商城渠道编号 → payment 域渠道名。
@@ -693,7 +732,7 @@ func (u *Service) settleLocal(ctx context.Context, buyerUserID string, orderID i
 		return nil, ErrNotFound
 	}
 	if entity.MallOrderPayExpired(order.Status, order.CreatedAt, time.Now()) {
-		if _, err := u.repo.CancelUnpaidOrder(ctx, order.OrderID, buyerUserID); err != nil &&
+		if _, err := u.cancelUnpaidOrder(ctx, order.OrderID, buyerUserID); err != nil &&
 			!errors.Is(err, ErrOrderNotCancelable) {
 			return nil, err
 		}
@@ -750,7 +789,7 @@ func (u *Service) settleLocal(ctx context.Context, buyerUserID string, orderID i
 				return err
 			}
 		}
-		d, err := u.repo.PayOrderLocal(ctx, orderID, buyerUserID, channel, "")
+		d, err := u.repo.PayOrderLocal(ctx, orderID, buyerUserID, channel, "", !u.remoteStock)
 		if err != nil {
 			return err
 		}
@@ -760,6 +799,8 @@ func (u *Service) settleLocal(ctx context.Context, buyerUserID string, orderID i
 	if err != nil {
 		return nil, err
 	}
+	// 余额/积分/IAP 本地结单同样要确认远程库存（full 模式）；失败交给对账兜底。
+	u.confirmRemoteStock(order)
 	return detail, nil
 }
 
@@ -773,7 +814,7 @@ func (u *Service) CancelOrder(ctx context.Context, buyerUserID string, orderID i
 		return nil, ErrNotFound
 	}
 	if order.Status == entity.MallOrderUnpaid {
-		return u.repo.CancelUnpaidOrder(ctx, orderID, buyerUserID)
+		return u.cancelUnpaidOrder(ctx, orderID, buyerUserID)
 	}
 	if order.Status != entity.MallOrderPaid {
 		return nil, ErrOrderNotCancelable
@@ -844,7 +885,7 @@ func (u *Service) expireUnpaidIfNeeded(ctx context.Context, order *entity.WysMal
 	if !entity.MallOrderPayExpired(order.Status, order.CreatedAt, time.Now()) {
 		return order, nil
 	}
-	cancelled, err := u.repo.CancelUnpaidOrder(ctx, order.OrderID, order.BuyerUserID)
+	cancelled, err := u.cancelUnpaidOrder(ctx, order.OrderID, order.BuyerUserID)
 	if err != nil {
 		if errors.Is(err, ErrOrderNotCancelable) {
 			// 并发下已被支付/取消，重读。
@@ -864,6 +905,11 @@ func (u *Service) requireCatalogWrite(ctx context.Context, actorID string, store
 		return err
 	}
 	return nil
+}
+
+// newMallOrderNo 生成对外可见的订单号（本地与 full 两条下单路径共用同一格式）。
+func newMallOrderNo() string {
+	return "O" + strings.ReplaceAll(uuid.NewString(), "-", "")[:20]
 }
 
 func normalizeMoney(s string) (string, error) {

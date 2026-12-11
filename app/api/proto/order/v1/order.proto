@@ -1,0 +1,123 @@
+// =============================================================================
+// order.proto 订单域契约（订单 / 订单项 / 支付履约）
+//
+// 所有权：本服务独占 wys_mall_order、wys_mall_order_item、支付单与售后表。
+// 依赖方向：order → catalog（预约/确认/释放库存），catalog 绝不回调 order。
+// 订单项冗余商品快照，详情/列表不得回查商品服务。
+// =============================================================================
+syntax = "proto3";
+
+package order.v1;
+
+option go_package = "app/api/gen/go/order/v1;orderv1";
+
+service OrderService {
+  rpc CreateOrder(CreateOrderRequest) returns (OrderDetail);
+  rpc GetOrder(GetOrderRequest) returns (OrderDetail);
+  rpc ListOrders(ListOrdersRequest) returns (ListOrdersResponse);
+  rpc CancelOrder(CancelOrderRequest) returns (Order);
+  // 支付成功履约（幂等）：worker 核销后调用，内部触发 catalog.ConfirmStock。
+  rpc HandlePaymentPaid(HandlePaymentPaidRequest) returns (HandlePaymentPaidResponse);
+}
+
+message Order {
+  int64 order_id = 1;
+  string order_no = 2;
+  int32 store_id = 3;
+  string buyer_user_id = 4;
+  int32 status = 5;
+  string amount = 6; // decimal 字符串
+  int64 total_points = 7;
+  int32 payment_mode = 8;
+  optional int32 payment_channel = 9;
+  int64 paid_at_unix = 10;
+  int64 created_at_unix = 11;
+  int64 updated_at_unix = 12;
+  string receiver_name = 13;
+  string receiver_phone = 14;
+  string receiver_address = 15;
+}
+
+message OrderItem {
+  int64 item_id = 1;
+  int64 sku_id = 2;
+  int64 product_id = 3;
+  int32 kind = 4;
+  string product_title = 5;
+  string cover_url = 6;
+  string specs_json = 7;
+  string unit_price = 8;
+  int64 unit_points = 9;
+  int32 qty = 10;
+  int32 returned_qty = 11;
+  string line_amount = 12;
+  int64 line_points = 13;
+}
+
+message OrderDetail {
+  Order order = 1;
+  repeated OrderItem items = 2;
+}
+
+message OrderItemInput {
+  int64 sku_id = 1;
+  int32 qty = 2;
+}
+
+message CreateOrderRequest {
+  string buyer_user_id = 1;
+  string idempotency_key = 2; // 同时作为 catalog 库存预留的幂等键
+  int32 store_id = 3;
+  repeated OrderItemInput items = 4;
+  int32 payment_mode = 5;
+  int64 points_deduct = 6;
+  string receiver_name = 7;
+  string receiver_phone = 8;
+  string receiver_address = 9;
+}
+
+message GetOrderRequest {
+  string buyer_user_id = 1;
+  int64 order_id = 2;
+}
+
+message ListOrdersRequest {
+  string buyer_user_id = 1;
+  repeated int32 statuses = 2;
+  int32 page = 3;
+  int32 size = 4;
+}
+
+message ListOrdersResponse {
+  repeated Order orders = 1;
+  int64 total = 2;
+}
+
+message CancelOrderRequest {
+  string buyer_user_id = 1;
+  int64 order_id = 2;
+}
+
+// HandlePaymentPaidRequest 渠道已收款的履约请求（payment → order）。
+//
+// 字段口径：
+//   - order_id / user_id / channel_name / out_trade_no 来自 wys_payment_records
+//     已核销流水（ref_type=mall_order, ref_id=order_id），服务端据此构造
+//     结算记录，不接受客户端自报的金额或状态；
+//   - amount_fen 仅用于留痕核对，不参与金额计算；
+//   - channel / channel_trade_no 保留原编号与渠道交易号，仅为排障可读性。
+message HandlePaymentPaidRequest {
+  string order_no = 1;         // 商城订单号（幂等留痕）
+  optional int32 channel = 2;  // 商城渠道编号（展示用，不参与履约判定）
+  string channel_trade_no = 3; // 渠道交易号
+  int64 order_id = 4;          // 商城订单 ID（= payment 流水的 ref_id）
+  string user_id = 5;          // 支付用户
+  string channel_name = 6;     // payment 渠道名：wechat / alipay
+  string out_trade_no = 7;     // 本地支付流水号（幂等兜底）
+  int64 amount_fen = 8;        // 渠道实收（分），仅核对留痕
+}
+
+message HandlePaymentPaidResponse {
+  bool already_applied = 1;
+  Order order = 2;
+}

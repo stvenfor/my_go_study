@@ -32,6 +32,7 @@ import (
 	"app/internal/access"
 	"app/internal/after_sales"
 	"app/internal/article"
+	catalogclient "app/internal/client/catalog"
 	"app/internal/club"
 	"app/internal/community"
 	"app/internal/deal_invoice"
@@ -199,6 +200,8 @@ func run() error {
 	// MembershipUsecase / PaymentUsecase / CommunityUsecase / ShortVideoUsecase /
 	// TransactionUsecase 一并下沉到各域）。
 	var mallSvc *mall.Service
+	// mallRepo 单独持有：catalog gRPC server 的批量 SKU 查询需要直接读仓储。
+	var mallRepo mall.Repository
 	var membershipSvc *membership.Service
 	var paymentSvc *payment.Service
 	var communitySvc *community.Service
@@ -254,7 +257,8 @@ func run() error {
 		}
 		pointsSvc = points.NewService(points.NewPostgresRepository(db), points.NewPointsTaskProgress(db))
 		walletSvc = wallet.NewService(wallet.NewPostgresRepository(db))
-		mallSvc = mall.NewService(mall.NewPostgresRepository(db), accessSvc, pointsSvc, walletSvc)
+		mallRepo = mall.NewPostgresRepository(db)
+		mallSvc = mall.NewService(mallRepo, accessSvc, pointsSvc, walletSvc).WithLogger(log)
 		membershipRepo := membership.NewPostgresRepository(db)
 		// payment 只建一次实例：流水仓储要有 DB，回调核销要回调 mall 做发货。
 		// （原先这里与下方各建一次、都无仓储，等于「生成即丢 out_trade_no」。）
@@ -262,6 +266,30 @@ func run() error {
 			// API 也会核销回调：「支付成功」通知与核销同事务落 outbox，由 worker relay 投递。
 			WithOutbox(outbox.NewWriter(db))
 		mallSvc.WithPayment(paymentSvc)
+		// 商品读路径切换（P2）：mode != monolith 时走 catalog gRPC。
+		if cfg.MallSplit.UseRemoteCatalog() {
+			catalogAddr := strings.TrimSpace(cfg.MallSplit.CatalogAddr)
+			if catalogAddr == "" {
+				catalogAddr = fmt.Sprintf("127.0.0.1:%d", cfg.GRPC.Port)
+			}
+			if cfg.GRPC.InternalToken == "" {
+				log.Warn("mall_split 已启用但 grpc.internal_token 为空：跨服务调用会被拒绝")
+			}
+			catalogClient, cErr := catalogclient.New(catalogAddr, cfg.MallSplit.Timeout(), cfg.GRPC.InternalToken)
+			if cErr != nil {
+				log.Warn("catalog 客户端创建失败，回落本地商品读路径", zap.Error(cErr))
+			} else {
+				mallSvc.SetRemoteCatalog(catalogClient)
+				log.Info("商品读路径已切换 catalog gRPC", zap.String("addr", catalogAddr))
+				// full：库存也交给 catalog（预留 → 确认 / 释放），本地不再动 locked_qty。
+				// catalog 客户端不可用时不降级到本地库存：双写会比下单失败更糟。
+				if cfg.MallSplit.UseRemoteOrder() {
+					mallSvc.SetRemoteStock(catalogClient, cfg.MallSplit.ReserveTTL())
+					log.Info("库存已切换 catalog 三段式（预留/确认/释放）",
+						zap.String("reservation_ttl", cfg.MallSplit.ReserveTTL().String()))
+				}
+			}
+		}
 		huaweiVerifier := membership.NewLiveHuaweiSubscriptionVerifier(cfg.ThirdParty.HuaweiIAP)
 		appleVerifier := membership.NewLiveAppleReceiptVerifier(cfg.ThirdParty.AppleIAP)
 		membershipSvc = membership.NewService(membershipRepo, walletSvc, paymentSvc, huaweiVerifier, appleVerifier, cfg.AppEnv)
@@ -663,6 +691,12 @@ func run() error {
 
 	var grpcServer *grpcdelivery.Server
 	if cfg.GRPC.Enabled && analyticsUC != nil && deviceSessionUC != nil && businessEnabled {
+		var catalogServer *grpcdelivery.CatalogServer
+		var orderServer *grpcdelivery.OrderServer
+		if mallSvc != nil {
+			catalogServer = grpcdelivery.NewCatalogServer(mallSvc, mallRepo, mall.NewReservationRepository(db))
+			orderServer = grpcdelivery.NewOrderServer(mallSvc, mallRepo)
+		}
 		var authenticator *grpcauth.Authenticator
 		if cfg.Auth.IsLocalProvider() {
 			authenticator = grpcauth.NewLocal(jwtMgr, deviceSessionUC)
@@ -670,11 +704,15 @@ func run() error {
 			authenticator = grpcauth.NewSupabase(cfg.Supabase, deviceSessionUC)
 		}
 		if authenticator != nil {
+			// 内部服务调用放行（catalog/order 互调）：token 为空则不启用。
+			authenticator.WithInternalToken(cfg.GRPC.InternalToken)
 			gs, err := grpcdelivery.NewServer(grpcdelivery.Options{
 				Port:          cfg.GRPC.Port,
 				Log:           log,
 				Authenticator: authenticator,
 				AnalyticsUC:   analyticsUC,
+				Catalog:       catalogServer,
+				Order:         orderServer,
 			})
 			if err != nil {
 				return fmt.Errorf("初始化 gRPC 失败: %w", err)

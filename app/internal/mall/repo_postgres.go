@@ -210,7 +210,7 @@ func (r *PostgresRepository) FindOrderByIdempotency(ctx context.Context, buyerUs
 	return &o, nil
 }
 
-func (r *PostgresRepository) CreateOrder(ctx context.Context, order *entity.WysMallOrder, items []entity.WysMallOrderItem) error {
+func (r *PostgresRepository) CreateOrder(ctx context.Context, order *entity.WysMallOrder, items []entity.WysMallOrderItem, lockStock bool) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(order).Error; err != nil {
 			return err
@@ -226,21 +226,24 @@ func (r *PostgresRepository) CreateOrder(ctx context.Context, order *entity.WysM
 		}
 		// ma-9：下单即预占实体库存，可售 = stock_qty - locked_qty。
 		// 预占失败整单回滚，不再依赖服务层「先查后写」的非原子预检。
-		for _, it := range items {
-			if it.Kind != entity.MallKindPhysical {
-				continue
-			}
-			res := tx.Exec(`
-				UPDATE wys_mall_sku
-				SET locked_qty = locked_qty + ?, updated_at = now()
-				WHERE sku_id = ? AND deleted_at IS NULL AND status = ?
-				  AND stock_qty - locked_qty >= ?
-			`, it.Qty, it.SKUID, entity.MallSKUOn, it.Qty)
-			if res.Error != nil {
-				return res.Error
-			}
-			if res.RowsAffected == 0 {
-				return ErrStockInsufficient
+		// full 模式（lockStock=false）库存已由 catalog 预留，跳过避免双锁。
+		if lockStock {
+			for _, it := range items {
+				if it.Kind != entity.MallKindPhysical {
+					continue
+				}
+				res := tx.Exec(`
+					UPDATE wys_mall_sku
+					SET locked_qty = locked_qty + ?, updated_at = now()
+					WHERE sku_id = ? AND deleted_at IS NULL AND status = ?
+					  AND stock_qty - locked_qty >= ?
+				`, it.Qty, it.SKUID, entity.MallSKUOn, it.Qty)
+				if res.Error != nil {
+					return res.Error
+				}
+				if res.RowsAffected == 0 {
+					return ErrStockInsufficient
+				}
 			}
 		}
 		from := (*int16)(nil)
@@ -301,7 +304,7 @@ func (r *PostgresRepository) ListPayments(ctx context.Context, orderID int64) ([
 	return rows, err
 }
 
-func (r *PostgresRepository) PayOrderLocal(ctx context.Context, orderID int64, buyerUserID string, channel int16, channelTradeNo string) (*entity.MallOrderDetail, error) {
+func (r *PostgresRepository) PayOrderLocal(ctx context.Context, orderID int64, buyerUserID string, channel int16, channelTradeNo string, deductStock bool) (*entity.MallOrderDetail, error) {
 	var detail entity.MallOrderDetail
 	err := txdb.DB(ctx, r.db).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var order entity.WysMallOrder
@@ -337,6 +340,10 @@ func (r *PostgresRepository) PayOrderLocal(ctx context.Context, orderID int64, b
 		now := time.Now()
 		for _, it := range items {
 			if it.Kind == entity.MallKindPhysical {
+				// full 模式：实体库存由 catalog.ConfirmStock 在订单落定后扣减，这里跳过。
+				if !deductStock {
+					continue
+				}
 				// 支付成功：实物从 stock_qty 实扣，同时释放下单时的 locked_qty。
 				// GREATEST 兼容 ma-9 之前创建、未预占的存量订单。
 				var afterQty int
@@ -521,7 +528,7 @@ func (r *PostgresRepository) PayOrderLocal(ctx context.Context, orderID int64, b
 	return &detail, nil
 }
 
-func (r *PostgresRepository) CancelUnpaidOrder(ctx context.Context, orderID int64, buyerUserID string) (*entity.WysMallOrder, error) {
+func (r *PostgresRepository) CancelUnpaidOrder(ctx context.Context, orderID int64, buyerUserID string, releaseStock bool) (*entity.WysMallOrder, error) {
 	var out entity.WysMallOrder
 	err := txdb.DB(ctx, r.db).WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var order entity.WysMallOrder
@@ -540,16 +547,19 @@ func (r *PostgresRepository) CancelUnpaidOrder(ctx context.Context, orderID int6
 		if err != nil {
 			return err
 		}
-		for _, it := range items {
-			if it.Kind != entity.MallKindPhysical {
-				continue
-			}
-			if err := tx.Exec(`
-				UPDATE wys_mall_sku
-				SET locked_qty = GREATEST(locked_qty - ?, 0), updated_at = now()
-				WHERE sku_id = ?
-			`, it.Qty, it.SKUID).Error; err != nil {
-				return err
+		// full 模式：本地没有预占过 locked_qty，释放由 catalog.ReleaseStock 完成。
+		if releaseStock {
+			for _, it := range items {
+				if it.Kind != entity.MallKindPhysical {
+					continue
+				}
+				if err := tx.Exec(`
+					UPDATE wys_mall_sku
+					SET locked_qty = GREATEST(locked_qty - ?, 0), updated_at = now()
+					WHERE sku_id = ?
+				`, it.Qty, it.SKUID).Error; err != nil {
+					return err
+				}
 			}
 		}
 		from := entity.MallOrderUnpaid

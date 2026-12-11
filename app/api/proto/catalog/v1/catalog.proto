@@ -1,0 +1,182 @@
+// =============================================================================
+// catalog.proto 商品目录域契约（商品 / SKU / 库存）
+//
+// 所有权：本服务独占 wys_mall_product、wys_mall_sku、wys_mall_stock_log
+// 以及库存预留表；订单域不得直接读写这些表。
+//
+// 金额一律用 decimal 字符串（与 entity 的 numeric(10,2) 对应），禁止 double，
+// 避免跨语言浮点误差。
+// =============================================================================
+syntax = "proto3";
+
+package catalog.v1;
+
+option go_package = "app/api/gen/go/catalog/v1;catalogv1";
+
+service CatalogService {
+  // 商品详情（含在售 SKU 与可售库存）。
+  rpc GetProduct(GetProductRequest) returns (Product);
+  // 货架列表（C 端分页）。
+  rpc ListShelfItems(ListShelfItemsRequest) returns (ListShelfItemsResponse);
+  // 批量取 SKU：订单详情补图/校验用，禁止逐条调用。
+  rpc BatchGetSkus(BatchGetSkusRequest) returns (BatchGetSkusResponse);
+
+  // ---- 库存三段式：预留 → 确认 / 释放 ----
+  // 下单入口：一次往返完成「价格快照 + 库存预留」，避免两次 RPC 的时序窗口。
+  // order_no 即幂等键，重复调用返回同一预留，不重复锁库存。
+  rpc ReserveAndQuote(ReserveAndQuoteRequest) returns (ReserveAndQuoteResponse);
+  // 支付成功后确认扣减（locked_qty → stock_qty 实际扣减）。
+  rpc ConfirmStock(ConfirmStockRequest) returns (StockAck);
+  // 取消 / 超时释放预留（幂等）。
+  rpc ReleaseStock(ReleaseStockRequest) returns (StockAck);
+  // 售后回补库存（幂等）。
+  rpc RestoreStock(RestoreStockRequest) returns (StockAck);
+  rpc GetReservation(GetReservationRequest) returns (StockReservation);
+
+  // ---- 管理侧写入 ----
+  rpc CreateProduct(CreateProductRequest) returns (Product);
+  rpc CreateSku(CreateSkuRequest) returns (Sku);
+}
+
+message Product {
+  int64 product_id = 1;
+  int32 store_id = 2;
+  optional int64 category_id = 3;
+  int32 kind = 4; // 0 实体 1 虚拟
+  string title = 5;
+  string cover_url = 6;
+  double cover_aspect = 7;
+  int32 status = 8; // 见 entity.MallProductStatus*
+  int64 created_at_unix = 9;
+  int64 updated_at_unix = 10;
+  repeated Sku skus = 11;
+}
+
+message Sku {
+  int64 sku_id = 1;
+  int64 product_id = 2;
+  string title = 3;
+  string image_url = 4;
+  string specs_json = 5; // 原始 JSON，与 order_item.specs 保持同构
+  string price = 6;      // decimal 字符串
+  int64 price_points = 7;
+  int64 stock_qty = 8;
+  int64 locked_qty = 9;
+  int64 available_qty = 10; // stock_qty - locked_qty，服务端算好
+  int32 status = 11;
+}
+
+message ShelfItem {
+  int64 product_id = 1;
+  int64 sku_id = 2;
+  string title = 3;
+  string cover_url = 4;
+  double cover_aspect = 5;
+  string price = 6;
+  int64 price_points = 7;
+  int64 available_qty = 8;
+}
+
+message SkuQuantity {
+  int64 sku_id = 1;
+  int32 qty = 2;
+}
+
+// QuoteLine 下单价格快照：order 域原样落库到 wys_mall_order_item。
+message QuoteLine {
+  int64 sku_id = 1;
+  int64 product_id = 2;
+  int32 kind = 3;
+  string product_title = 4;
+  string cover_url = 5;
+  string specs_json = 6;
+  string unit_price = 7;
+  int64 unit_points = 8;
+  int32 qty = 9;
+  string line_amount = 10;
+  int64 line_points = 11;
+}
+
+message ReserveAndQuoteRequest {
+  string order_no = 1; // 幂等键（复用订单 IdempotencyKey）
+  string user_id = 2;
+  int32 store_id = 3;
+  repeated SkuQuantity items = 4;
+  int32 reserve_ttl_seconds = 5; // 0 = 服务端默认
+}
+
+message ReserveAndQuoteResponse {
+  string reservation_id = 1;
+  repeated QuoteLine lines = 2;
+  string total_amount = 3;
+  int64 total_points = 4;
+  int64 expires_at_unix = 5;
+}
+
+message StockAck {
+  bool already_applied = 1; // true = 幂等命中，此前已执行过
+}
+
+message ConfirmStockRequest { string order_no = 1; }
+
+message ReleaseStockRequest {
+  string order_no = 1;
+  string reason = 2;
+}
+
+message RestoreStockRequest {
+  string order_no = 1;
+  repeated SkuQuantity items = 2; // 空 = 按订单原预留全额回补
+}
+
+message GetReservationRequest { string order_no = 1; }
+
+message StockReservation {
+  string reservation_id = 1;
+  string order_no = 2;
+  string status = 3; // reserved | confirmed | released | expired
+  repeated SkuQuantity items = 4;
+  int64 expires_at_unix = 5;
+  int64 created_at_unix = 6;
+}
+
+message GetProductRequest {
+  int64 product_id = 1;
+  int32 store_id = 2;
+  bool include_off_shelf = 3;
+}
+
+message ListShelfItemsRequest {
+  int32 store_id = 1;
+  int32 page = 2;
+  int32 size = 3;
+}
+
+message ListShelfItemsResponse {
+  repeated ShelfItem items = 1;
+  int64 total = 2;
+}
+
+message BatchGetSkusRequest { repeated int64 sku_ids = 1; }
+
+message BatchGetSkusResponse { repeated Sku skus = 1; }
+
+message CreateProductRequest {
+  string actor_id = 1;
+  int32 store_id = 2;
+  int32 kind = 3;
+  string title = 4;
+  string cover_url = 5;
+  int32 status = 6;
+}
+
+message CreateSkuRequest {
+  string actor_id = 1;
+  int64 product_id = 2;
+  string title = 3;
+  string image_url = 4;
+  string specs_json = 5;
+  string price = 6;
+  int64 price_points = 7;
+  int64 stock_qty = 8;
+}

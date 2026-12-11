@@ -38,6 +38,9 @@ var (
 	// ErrPayGatewayUnavailable 未接入 payment 域：渠道支付不可用，
 	// 绝不能退回「调用即标记已付」的假成功。
 	ErrPayGatewayUnavailable = errors.New("渠道支付未启用：缺少 payment 域装配")
+	// ErrStockServiceUnavailable 拆分模式（full）下 catalog 不可用。
+	// 宁可下单失败，也不回落到本地锁库存 —— 那会与远程预留双写，导致超卖。
+	ErrStockServiceUnavailable = errors.New("库存服务不可用，请稍后重试")
 )
 
 // Repository 商城持久化。
@@ -55,7 +58,10 @@ type Repository interface {
 	ClearCartSKUs(ctx context.Context, userID string, skuIDs []int64) error
 
 	FindOrderByIdempotency(ctx context.Context, buyerUserID, key string) (*entity.WysMallOrder, error)
-	CreateOrder(ctx context.Context, order *entity.WysMallOrder, items []entity.WysMallOrderItem) error
+	// CreateOrder 落单并写状态流水。lockStock=true 时在事务内预占实体库存（locked_qty）；
+	// 拆分模式（mall_split.mode=full）下库存已由 catalog.ReserveAndQuote 预留，
+	// 调用方必须传 false，否则同一份库存被锁两次、可售数凭空少一半。
+	CreateOrder(ctx context.Context, order *entity.WysMallOrder, items []entity.WysMallOrderItem, lockStock bool) error
 	GetOrder(ctx context.Context, orderID int64) (*entity.WysMallOrder, error)
 	ListOrdersByBuyer(ctx context.Context, buyerUserID string, statuses []int16, offset, limit int) ([]entity.WysMallOrder, int64, error)
 	ListOrderItems(ctx context.Context, orderID int64) ([]entity.WysMallOrderItem, error)
@@ -65,8 +71,11 @@ type Repository interface {
 	// PayOrderLocal 把订单推进到已支付并履约。已支付则幂等返回。
 	// channelTradeNo 为空表示本地账本支付（余额/积分/IAP 占位），落 "local-*" 占号；
 	// 渠道支付必须传 out_trade_no，让 wys_mall_payment 能对回 wys_payment_records。
-	PayOrderLocal(ctx context.Context, orderID int64, buyerUserID string, channel int16, channelTradeNo string) (*entity.MallOrderDetail, error)
-	CancelUnpaidOrder(ctx context.Context, orderID int64, buyerUserID string) (*entity.WysMallOrder, error)
+	// deductStock=false 表示实体库存由 catalog.ConfirmStock 扣减（full 模式），本事务不再动 stock_qty。
+	PayOrderLocal(ctx context.Context, orderID int64, buyerUserID string, channel int16, channelTradeNo string, deductStock bool) (*entity.MallOrderDetail, error)
+	// CancelUnpaidOrder 取消未支付订单。releaseStock=false 表示库存预留由
+	// catalog.ReleaseStock 释放（full 模式），本事务不再动 locked_qty。
+	CancelUnpaidOrder(ctx context.Context, orderID int64, buyerUserID string, releaseStock bool) (*entity.WysMallOrder, error)
 	// CancelPaidOrder 取消已支付未履约订单（库存/兑换码不回滚；退款由 usecase 入账钱包）。
 	CancelPaidOrder(ctx context.Context, orderID int64, buyerUserID string) (*entity.WysMallOrder, error)
 

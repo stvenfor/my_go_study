@@ -148,7 +148,7 @@ func (r listOrdersRepo) ListOrderItemsByOrderIDs(_ context.Context, orderIDs []i
 	return out, nil
 }
 
-func (r listOrdersRepo) CancelUnpaidOrder(_ context.Context, orderID int64, buyerUserID string) (*entity.WysMallOrder, error) {
+func (r listOrdersRepo) CancelUnpaidOrder(_ context.Context, orderID int64, buyerUserID string, _ bool) (*entity.WysMallOrder, error) {
 	for uid, list := range r.orders {
 		for i := range list {
 			o := &list[i]

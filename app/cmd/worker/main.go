@@ -10,10 +10,12 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 
 	"app/internal/access"
+	orderclient "app/internal/client/order"
 	"app/internal/delivery/worker"
 	"app/internal/mall"
 	"app/internal/outbox"
@@ -31,6 +33,7 @@ import (
 	"core/jpush"
 	"core/queue"
 	"go.uber.org/zap"
+	"model/entity"
 )
 
 func main() {
@@ -122,19 +125,41 @@ func run() error {
 	// 邮件：SMTP 已配置则真发，未配置时实现内部只打日志（token 可见，便于本地联调）。
 	handler.WithEmailSender(usecase.NewSMTPEmailSender(cfg.Email))
 
-	// 查单兜底会把 pending 流水核销成已付，核销后必须由本进程做发货，
-	// 否则留下「钱已收、单未付」。这里只建核销链上最小的四个服务，不建路由、不跑种子。
+	// 查单兜底会把 pending 流水核销成已付，核销后必须由本进程触发履约，
+	// 否则留下「钱已收、单未付」。履约路径有两种：
+	//   - 默认（monolith / catalog_remote）：进程内 mall.Service 就地发货；
+	//   - full：调 order 服务 HandlePaymentPaid，库存由 catalog 侧确认扣减。
 	paymentSvc := payment.NewService(cfg.ThirdParty, payment.NewPostgresRepository(db)).
 		WithLogger(log).
 		WithLocation(cfg.Scheduler.Location()).
 		// 「支付成功」通知走事务 outbox：与核销同事务落库，relay 异步投递。
 		WithOutbox(outbox.NewWriter(db))
-	mall.NewService(
-		mall.NewPostgresRepository(db),
-		access.NewService(access.NewPostgresRepository(db)),
-		points.NewService(points.NewPostgresRepository(db), points.NewPointsTaskProgress(db)),
-		wallet.NewService(wallet.NewPostgresRepository(db)),
-	).WithPayment(paymentSvc)
+	if cfg.MallSplit.UseRemoteOrder() {
+		if strings.TrimSpace(cfg.MallSplit.OrderAddr) == "" {
+			return fmt.Errorf("mall_split.mode=full 需要 mall_split.order_addr")
+		}
+		if strings.TrimSpace(cfg.GRPC.InternalToken) == "" {
+			return fmt.Errorf("mall_split.mode=full 需要 grpc.internal_token：order 服务拒绝无鉴权调用")
+		}
+		orderClient, err := orderclient.New(cfg.MallSplit.OrderAddr, cfg.MallSplit.Timeout(), cfg.GRPC.InternalToken)
+		if err != nil {
+			return fmt.Errorf("order 客户端创建失败: %w", err)
+		}
+		defer func() {
+			if err := orderClient.Close(); err != nil {
+				log.Warn("关闭 order 客户端失败", zap.Error(err))
+			}
+		}()
+		paymentSvc.RegisterSettler(entity.PaymentRefMallOrder, worker.NewOrderSettler(orderClient))
+		log.Info("支付履约已切换到 order 服务", zap.String("addr", cfg.MallSplit.OrderAddr))
+	} else {
+		mall.NewService(
+			mall.NewPostgresRepository(db),
+			access.NewService(access.NewPostgresRepository(db)),
+			points.NewService(points.NewPostgresRepository(db), points.NewPointsTaskProgress(db)),
+			wallet.NewService(wallet.NewPostgresRepository(db)),
+		).WithLogger(log).WithPayment(paymentSvc)
+	}
 	handler.WithPayment(paymentSvc)
 
 	ctx, cancel := context.WithCancel(context.Background())
