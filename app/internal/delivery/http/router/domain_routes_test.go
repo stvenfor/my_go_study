@@ -40,10 +40,18 @@ import (
 const batch1Want = `DELETE /api/v1/roles/assignments
 DELETE /api/v1/stores/:store_id/members/:user_id
 DELETE /api/v1/wallet/cards/:card_id
+DELETE /api/v1/home/favorites/:serviceId
 GET /api/v1/home/after-sales-appointments
+GET /api/v1/home/catalog
+GET /api/v1/home/dashboard
 GET /api/v1/home/follow-up-customers
+GET /api/v1/home/hot-rank
 GET /api/v1/home/join-applications
+GET /api/v1/home/learning-report
+GET /api/v1/home/ledger
+GET /api/v1/home/search/meta
 GET /api/v1/home/store-review-orders
+GET /api/v1/home/strategy
 GET /api/v1/home/todo-cards
 GET /api/v1/me/permissions
 GET /api/v1/points/status
@@ -51,6 +59,7 @@ GET /api/v1/points/tasks
 GET /api/v1/wallet
 GET /api/v1/wallet/cards
 GET /api/v1/wallet/ledger
+POST /api/v1/home/favorites
 POST /api/v1/home/join-applications/:application_id/approve
 POST /api/v1/home/join-applications/:application_id/reject
 POST /api/v1/points/check-in
