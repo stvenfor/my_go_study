@@ -31,6 +31,7 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	"app/internal/outbox"
 	"model/entity"
 )
 
@@ -75,6 +76,7 @@ type Service struct {
 	client   *http.Client
 	repo     Repository
 	settlers map[string]Settler
+	outbox   OutboxWriter
 	log      *zap.Logger
 	// loc 决定「自然日」边界：容器里 time.Local 常是 UTC，
 	// 而渠道账单/对账按东八区自然日，必须可由调度时区注入。
@@ -108,6 +110,22 @@ func (u *Service) WithLocation(loc *time.Location) *Service {
 func (u *Service) WithLogger(log *zap.Logger) *Service {
 	if log != nil {
 		u.log = log
+	}
+	return u
+}
+
+// OutboxWriter 事务 outbox 写入端口。
+//
+// 用端口而非具体的 outbox.Writer：payment 域不关心消息发到哪，
+// 只要求「核销事务提交 ⇔ 通知事件落库」原子。nil = 不发通知。
+type OutboxWriter interface {
+	Enqueue(ctx context.Context, events ...outbox.Event) error
+}
+
+// WithOutbox 注入 outbox 写入器（装配期传 outbox.NewWriter(db)）。
+func (u *Service) WithOutbox(w OutboxWriter) *Service {
+	if w != nil {
+		u.outbox = w
 	}
 	return u
 }

@@ -10,14 +10,17 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 
 	"app/internal/access"
 	"app/internal/delivery/worker"
 	"app/internal/mall"
+	"app/internal/outbox"
 	"app/internal/payment"
 	"app/internal/points"
 	"app/internal/repository/postgres"
+	repoqueue "app/internal/repository/queue"
 	redisrepo "app/internal/repository/redis"
 	"app/internal/schemaboot"
 	"app/internal/usecase"
@@ -116,12 +119,16 @@ func run() error {
 	}
 
 	handler := worker.NewHandler(pushUC, sessionRepo, queueClient, *cfg, redisClient, log).WithJPush(jpushUC)
+	// 邮件：SMTP 已配置则真发，未配置时实现内部只打日志（token 可见，便于本地联调）。
+	handler.WithEmailSender(usecase.NewSMTPEmailSender(cfg.Email))
 
 	// 查单兜底会把 pending 流水核销成已付，核销后必须由本进程做发货，
 	// 否则留下「钱已收、单未付」。这里只建核销链上最小的四个服务，不建路由、不跑种子。
 	paymentSvc := payment.NewService(cfg.ThirdParty, payment.NewPostgresRepository(db)).
 		WithLogger(log).
-		WithLocation(cfg.Scheduler.Location())
+		WithLocation(cfg.Scheduler.Location()).
+		// 「支付成功」通知走事务 outbox：与核销同事务落库，relay 异步投递。
+		WithOutbox(outbox.NewWriter(db))
 	mall.NewService(
 		mall.NewPostgresRepository(db),
 		access.NewService(access.NewPostgresRepository(db)),
@@ -130,32 +137,60 @@ func run() error {
 	).WithPayment(paymentSvc)
 	handler.WithPayment(paymentSvc)
 
-	consumer, err := queue.NewConsumer(*cfg, log)
-	if err != nil {
-		return fmt.Errorf("创建 RabbitMQ 消费者失败: %w", err)
-	}
-	defer func() {
-		if err := consumer.Close(); err != nil {
-			log.Warn("关闭 RabbitMQ 消费者失败", zap.Error(err))
-		}
-	}()
-
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	// 事务 outbox：把 DB 事务里落的 MQ 事件异步投递（目前接支付核销成功的推送）。
+	if publisher := repoqueue.NewOutboxPublisher(queueClient); publisher != nil {
+		go outbox.NewRelay(db, publisher, log).Run(ctx)
+		log.Info("事务 outbox relay 已启动")
+	}
+
+	// 每个队列一条独立消费循环：某个类型打满 prefetch 不会挤占其它类型。
+	// 未配置 routing 时只有默认队列一条，行为与升级前一致。
+	consumers := make([]*queue.Consumer, 0, 1+len(cfg.Queue.Routes()))
+	seenQueues := map[string]bool{}
+	routes := append([]config.QueueRoute{cfg.Queue.DefaultRoute()}, cfg.Queue.Routes()...)
+	for _, route := range routes {
+		if seenQueues[route.Name] {
+			continue
+		}
+		seenQueues[route.Name] = true
+		c, err := queue.NewConsumerForRoute(*cfg, route, log)
+		if err != nil {
+			return fmt.Errorf("创建 RabbitMQ 消费者失败（%s）: %w", route.Name, err)
+		}
+		consumers = append(consumers, c)
+	}
+	defer func() {
+		for _, c := range consumers {
+			if err := c.Close(); err != nil {
+				log.Warn("关闭 RabbitMQ 消费者失败", zap.String("queue", c.Queue()), zap.Error(err))
+			}
+		}
+	}()
+
 	runDone := make(chan struct{})
+	var runWG sync.WaitGroup
+	for _, c := range consumers {
+		runWG.Add(1)
+		go func(c *queue.Consumer) {
+			defer runWG.Done()
+			log.Info("RabbitMQ Worker 启动",
+				zap.String("queue", c.Queue()),
+				zap.String("dlq", c.DLQ()),
+				zap.Int("prefetch", c.Prefetch()),
+				zap.Bool("dlq_wired", c.DLQWired()),
+				zap.String("pubsub_channel", cfg.Queue.PubSubChannel()),
+			)
+			if err := c.Run(ctx, handler); err != nil && err != context.Canceled {
+				log.Error("RabbitMQ Worker 异常退出", zap.String("queue", c.Queue()), zap.Error(err))
+			}
+		}(c)
+	}
 	go func() {
 		defer close(runDone)
-		log.Info("RabbitMQ Worker 启动",
-			zap.Int("prefetch", consumer.Prefetch()),
-			zap.String("queue", consumer.Queue()),
-			zap.String("dlq", consumer.DLQ()),
-			zap.Bool("dlq_wired", consumer.DLQWired()),
-			zap.String("pubsub_channel", cfg.Queue.PubSubChannel()),
-		)
-		if err := consumer.Run(ctx, handler); err != nil && err != context.Canceled {
-			log.Error("RabbitMQ Worker 异常退出", zap.Error(err))
-		}
+		runWG.Wait()
 	}()
 
 	go queue.RunHourlyNotifyTicker(ctx, queueClient, *cfg, log)
@@ -169,7 +204,9 @@ func run() error {
 	// 否则 WaitGroup 会与 Run 里的 Add 竞争，或在途消息被半路掐断。
 	cancel()
 	<-runDone
-	consumer.Wait()
+	for _, c := range consumers {
+		c.Wait()
+	}
 	log.Info("Worker 已关闭")
 	return nil
 }

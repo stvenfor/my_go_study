@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -33,6 +34,7 @@ type Config struct {
 	ShortVideo    ShortVideoConfig    `mapstructure:"short_video"`
 	ThirdParty    ThirdPartyConfig    `mapstructure:"third_party"`
 	Elasticsearch ElasticsearchConfig `mapstructure:"elasticsearch"`
+	Email         EmailConfig         `mapstructure:"email"`
 	CsAgent       CsAgentConfig       `mapstructure:"cs_agent"`
 	RAG           RAGConfig           `mapstructure:"rag"`
 
@@ -531,6 +533,38 @@ type QueueConfig struct {
 	PushAsync *bool               `mapstructure:"push_async"`
 	RabbitMQ  QueueRabbitMQConfig `mapstructure:"rabbitmq"`
 	PubSub    QueuePubSubConfig   `mapstructure:"pubsub"`
+	// Routing 任务类型前缀（"realtime" / "payment" …）→ 独立队列。
+	// 为空 = 单队列模式（全部走 rabbitmq.queue），升级前的部署不需要改配置。
+	Routing map[string]QueueRouteConfig `mapstructure:"routing"`
+	// DedupTTLHours 消费幂等键（mq:dedup:*）的 TTL，<=0 取 24 小时。
+	DedupTTLHours int `mapstructure:"dedup_ttl_hours"`
+	// RetryDelaySeconds 消费失败后的延迟重投秒数（0 = 立即重投）。
+	// >0 时第 n 次重试延迟 retry_delay * 2^(n-1)，用 TTL+DLX 实现，避免打满失败中的下游。
+	RetryDelaySeconds int `mapstructure:"retry_delay_seconds"`
+}
+
+// QueueRouteConfig 一条路由的队列参数；留空字段按默认队列派生。
+type QueueRouteConfig struct {
+	// Queue 队列名；留空按 <默认队列>.<前缀> 派生。
+	Queue string `mapstructure:"queue"`
+	// Prefetch / MaxRetries 留空（<=0）时沿用 queue.rabbitmq 的同名配置。
+	Prefetch   int `mapstructure:"prefetch"`
+	MaxRetries int `mapstructure:"max_retries"`
+	// DLQ 留空按 <队列名>.dlq 派生。
+	DLQ string `mapstructure:"dlq"`
+}
+
+// QueueRoute 已解析的队列路由。
+//
+// Key 是任务类型的前缀（默认路由为空串）。创建消费者、发布消息都只用这个结构，
+// 避免调用方重复解析 map + 默认值。
+type QueueRoute struct {
+	Key        string
+	Name       string
+	Prefetch   int
+	MaxRetries int
+	DLX        string
+	DLQ        string
 }
 
 // QueueRabbitMQConfig RabbitMQ 任务队列参数。
@@ -635,6 +669,139 @@ func (q QueueConfig) UseAsyncPush() bool {
 		return true
 	}
 	return *q.PushAsync
+}
+
+// DefaultRoute 默认路由：沿用 rabbitmq.queue / prefetch / max_retries / dlq。
+func (q QueueConfig) DefaultRoute() QueueRoute {
+	return QueueRoute{
+		Key:        "",
+		Name:       q.RabbitMQQueue(),
+		Prefetch:   q.Prefetch(),
+		MaxRetries: q.MaxRetries(),
+		DLX:        q.DeadLetterExchange(),
+		DLQ:        q.DeadLetterQueue(),
+	}
+}
+
+// RouteForType 按任务类型（"payment:reconcile" → "payment"）选路由；
+// 未配置该前缀时回落默认路由（单队列兼容路径）。
+func (q QueueConfig) RouteForType(taskType string) QueueRoute {
+	key := taskType
+	if i := strings.IndexByte(key, ':'); i >= 0 {
+		key = key[:i]
+	}
+	rc, ok := q.Routing[key]
+	if !ok {
+		return q.DefaultRoute()
+	}
+	return q.resolveRoute(key, rc)
+}
+
+// Routes 返回所有已配置的独立路由（按前缀排序，保证启动日志/消费顺序稳定）。
+func (q QueueConfig) Routes() []QueueRoute {
+	if len(q.Routing) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(q.Routing))
+	for k := range q.Routing {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]QueueRoute, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, q.resolveRoute(k, q.Routing[k]))
+	}
+	return out
+}
+
+// QueueNames 返回启动时需声明/采集的全部队列名（默认队列 + 各路由，去重有序）。
+func (q QueueConfig) QueueNames() []string {
+	names := []string{q.DefaultRoute().Name}
+	seen := map[string]bool{names[0]: true}
+	for _, r := range q.Routes() {
+		if seen[r.Name] {
+			continue
+		}
+		seen[r.Name] = true
+		names = append(names, r.Name)
+	}
+	return names
+}
+
+func (q QueueConfig) resolveRoute(key string, rc QueueRouteConfig) QueueRoute {
+	name := strings.TrimSpace(rc.Queue)
+	if name == "" {
+		name = q.RabbitMQQueue() + "." + key
+	}
+	prefetch := rc.Prefetch
+	if prefetch <= 0 {
+		prefetch = q.Prefetch()
+	}
+	maxRetries := rc.MaxRetries
+	if maxRetries <= 0 {
+		maxRetries = q.MaxRetries()
+	}
+	dlq := strings.TrimSpace(rc.DLQ)
+	if dlq == "" {
+		dlq = name + ".dlq"
+	}
+	return QueueRoute{
+		Key:        key,
+		Name:       name,
+		Prefetch:   prefetch,
+		MaxRetries: maxRetries,
+		DLX:        name + ".dlx",
+		DLQ:        dlq,
+	}
+}
+
+// DedupTTL 消费幂等键有效期，<=0 取 24h。
+func (q QueueConfig) DedupTTL() time.Duration {
+	if q.DedupTTLHours <= 0 {
+		return 24 * time.Hour
+	}
+	return time.Duration(q.DedupTTLHours) * time.Hour
+}
+
+// RetryDelay 消费失败后的首次延迟重投间隔；0 表示立即重投（历史行为）。
+func (q QueueConfig) RetryDelay() time.Duration {
+	if q.RetryDelaySeconds <= 0 {
+		return 0
+	}
+	return time.Duration(q.RetryDelaySeconds) * time.Second
+}
+
+// EmailConfig 认证邮件发送配置。
+//
+// SMTPHost 为空 = 未接入真实 SMTP：worker 回落到日志实现（token 打日志，便于本地联调）。
+type EmailConfig struct {
+	SMTPHost string `mapstructure:"smtp_host"`
+	SMTPPort int    `mapstructure:"smtp_port"`
+	Username string `mapstructure:"username"`
+	Password string `mapstructure:"password"`
+	From     string `mapstructure:"from"`
+	// BaseURL 拼接邮件里的可点击链接（如 https://app.example.com），留空只输出 token。
+	BaseURL string `mapstructure:"base_url"`
+}
+
+// Configured 是否配置了真实 SMTP。
+func (e EmailConfig) Configured() bool { return strings.TrimSpace(e.SMTPHost) != "" }
+
+// SMTPAddr 返回 host:port（port<=0 取 587，即 submission 端口）。
+func (e EmailConfig) SMTPAddr() string {
+	port := e.SMTPPort
+	if port <= 0 {
+		port = 587
+	}
+	return fmt.Sprintf("%s:%d", strings.TrimSpace(e.SMTPHost), port)
+}
+
+// FromAddr 返回发件人；未配 from 时用 username。
+func (e EmailConfig) FromAddr() string {
+	if f := strings.TrimSpace(e.From); f != "" {
+		return f
+	}
+	return strings.TrimSpace(e.Username)
 }
 
 // SchedulerConfig 定时任务调度配置。

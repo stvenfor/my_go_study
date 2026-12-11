@@ -88,6 +88,31 @@ queue:
     publisher_confirm: true
   pubsub:
     channel: realtime:fanout
+  # 消费幂等键 mq:dedup:{type}:{task_id} 的 TTL（<=0 回落 24h）。
+  # 队列是 at-least-once：重投 / outbox relay 重发 / 手动重放都靠它只执行一次。
+  dedup_ttl_hours: 24
+  # 失败后的延迟重投（秒）。0 = 立即重投（历史行为）；>0 时第 n 次重试延迟
+  # retry_delay * 2^(n-1)，用 <queue>.delay.<档位>s 的 TTL+DLX 实现。
+  retry_delay_seconds: 0
+  # 按任务类型前缀拆分独立队列。留空 = 单队列模式（全部走 rabbitmq.queue）。
+  # 启用后每个前缀一条独立消费循环，各自 prefetch / max_retries / DLQ；
+  # 未列出的前缀仍回落 rabbitmq.queue。队列参数不可变，改已有队列需维护窗口重建。
+  # routing:
+  #   realtime:  { queue: my_go_study.tasks.realtime,  prefetch: 10, max_retries: 3 }
+  #   broadcast: { queue: my_go_study.tasks.broadcast, prefetch: 2,  max_retries: 3 }
+  #   payment:   { queue: my_go_study.tasks.payment,   prefetch: 2,  max_retries: 5 }
+  #   sms:       { queue: my_go_study.tasks.sms,       prefetch: 4,  max_retries: 5 }
+
+# 认证邮件（email:send 任务由 worker 发送）。
+# smtp_host 为空时 worker 只用日志实现（token 打到日志，便于本地联调）。
+email:
+  smtp_host: ""
+  smtp_port: 587
+  username: ""
+  password: ""
+  from: ""
+  # 拼邮件里的可点击链接，如 https://app.example.com
+  base_url: ""
 
 # 交易全文（空 url 关闭；lan-up 默认 http://elasticsearch:9200）
 # 物理索引 <index_prefix>_v1 + 别名 <index_prefix>；改 mapping 时升版本号再 reindex。

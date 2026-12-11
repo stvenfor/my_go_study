@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"app/internal/payment"
@@ -27,7 +28,43 @@ import (
 	"model/repository"
 )
 
-const schedulerDedupKeyFmt = "scheduler:dedup:%s"
+const (
+	schedulerDedupKeyFmt = "scheduler:dedup:%s"
+	// mqDedupKeyFmt 消费幂等键：同一任务重复投递（at-least-once、重投、relay 重发）
+	// 只执行一次。TTL 由 queue.dedup_ttl_hours 控制（默认 24h）。
+	mqDedupKeyFmt = "mq:dedup:%s:%s"
+)
+
+// DedupStore 消费幂等键存储。
+//
+// 抽成接口只为一件事：去重是「至少一次 → 至多一次」的关键逻辑，必须有单测
+// 覆盖（重复跳过、失败回滚、Redis 故障 fail-open）。默认实现包 redis.Client。
+type DedupStore interface {
+	// Claim 抢占键：true=首次执行，false=重复投递。
+	Claim(ctx context.Context, key string, ttl time.Duration) (bool, error)
+	// Release 回滚键：任务失败后让重投能真正重跑。
+	Release(ctx context.Context, key string) error
+}
+
+// redisDedupStore SetNX / Del 实现。
+type redisDedupStore struct{ client *redis.Client }
+
+func (s redisDedupStore) Claim(ctx context.Context, key string, ttl time.Duration) (bool, error) {
+	return s.client.SetNX(ctx, key, 1, ttl).Result()
+}
+
+func (s redisDedupStore) Release(ctx context.Context, key string) error {
+	return s.client.Del(ctx, key).Err()
+}
+
+// EmailSender 邮件发送端口（worker 侧最小依赖）。
+//
+// 不直接用 usecase.EmailSender：认证域的同步发信实现与本包无关，
+// 这里只要「能发这两种邮件」；usecase 的 SMTP 实现天然满足。
+type EmailSender interface {
+	SendVerifyEmail(ctx context.Context, to, token string) error
+	SendPasswordResetEmail(ctx context.Context, to, token string) error
+}
 
 // Handler 按任务类型分发业务逻辑。
 type Handler struct {
@@ -37,8 +74,11 @@ type Handler struct {
 	hourly   *usecase.HourlyNotifyUsecase
 	jpushUC  *usecase.JPushUsecase
 	pay      *payment.Service
+	email    EmailSender
 	cfg      config.Config
 	redis    *redis.Client
+	dedup    DedupStore
+	dedupTTL time.Duration
 	log      *zap.Logger
 }
 
@@ -51,15 +91,20 @@ func NewHandler(
 	redisClient *redis.Client,
 	log *zap.Logger,
 ) *Handler {
-	return &Handler{
+	h := &Handler{
 		deliver:  deliver,
 		sessions: sessions,
 		enqueue:  enqueue,
 		hourly:   usecase.NewHourlyNotifyUsecase(cfg),
 		cfg:      cfg,
 		redis:    redisClient,
+		dedupTTL: cfg.Queue.DedupTTL(),
 		log:      log,
 	}
+	if redisClient != nil {
+		h.dedup = redisDedupStore{client: redisClient}
+	}
+	return h
 }
 
 // WithJPush 注入极光设备登记 usecase（可选）。
@@ -78,12 +123,87 @@ func (h *Handler) WithPayment(svc *payment.Service) *Handler {
 	return h
 }
 
+// WithEmailSender 注入邮件发送实现（email:send 任务需要）。
+func (h *Handler) WithEmailSender(s EmailSender) *Handler {
+	if h != nil {
+		h.email = s
+	}
+	return h
+}
+
 // Dispatch 按 envelope.type 分发。实现 pkg/queue.Dispatcher。
+//
+// 先做消费幂等（SETNX mq:dedup:{type}:{task_id}）：队列是 at-least-once，
+// 重投/relay 重发/手动重放都可能让同一 task_id 到达多次。失败时把键删掉，
+// 否则「第一次失败 → 重投」会被自己的去重键挡成永久丢失。
 func (h *Handler) Dispatch(ctx context.Context, body []byte) error {
 	var env pkgqueue.Envelope
 	if err := json.Unmarshal(body, &env); err != nil {
 		return fmt.Errorf("unmarshal envelope: %w", err)
 	}
+	dedupKey, claimed, duplicate := h.claimDedup(ctx, env)
+	if duplicate {
+		// 重复投递：ACK 掉，不重复执行业务。
+		return nil
+	}
+	err := h.dispatch(ctx, env)
+	if err != nil && claimed {
+		h.releaseDedup(ctx, dedupKey, env, err)
+	}
+	return err
+}
+
+// claimDedup 抢占幂等键。
+//
+// 返回 claimed=true 表示本次抢到了键（失败时要释放）；duplicate=true 表示
+// 该 task_id 已在 TTL 内执行过，调用方应直接 ACK。
+//
+// 存储不可用时 fail-open：去重是「少重复」的优化，不能因为 Redis 抖动
+// 把整条任务链卡进重试/死信。留痕 + 指标让告警侧可见。
+func (h *Handler) claimDedup(ctx context.Context, env pkgqueue.Envelope) (key string, claimed, duplicate bool) {
+	if h.dedup == nil || strings.TrimSpace(env.TaskID) == "" {
+		return "", false, false
+	}
+	key = fmt.Sprintf(mqDedupKeyFmt, env.Type, env.TaskID)
+	ok, err := h.dedup.Claim(ctx, key, h.dedupTTL)
+	if err != nil {
+		metrics.DegradedPathsTotal.WithLabelValues("mq_dedup_unavailable").Inc()
+		h.log.Warn("消费去重不可用，按未去重继续",
+			zap.String("type", env.Type),
+			zap.String("task_id", env.TaskID),
+			zap.Error(err),
+		)
+		return "", false, false
+	}
+	if ok {
+		return key, true, false
+	}
+	metrics.MQConsumeTotal.WithLabelValues(env.Type, "duplicate").Inc()
+	h.log.Info("重复任务已跳过（幂等键命中）",
+		zap.String("type", env.Type),
+		zap.String("task_id", env.TaskID),
+	)
+	return "", false, true
+}
+
+// releaseDedup 任务失败时回滚幂等键，让重投能真正重跑。
+func (h *Handler) releaseDedup(ctx context.Context, key string, env pkgqueue.Envelope, cause error) {
+	if key == "" || h.dedup == nil {
+		return
+	}
+	if err := h.dedup.Release(ctx, key); err != nil {
+		metrics.DegradedPathsTotal.WithLabelValues("mq_dedup_del_failed").Inc()
+		h.log.Error("释放消费幂等键失败（重投会被去重挡掉）",
+			zap.String("key", key),
+			zap.String("type", env.Type),
+			zap.Error(err),
+			zap.NamedError("task_error", cause),
+		)
+	}
+}
+
+// dispatch 真正的按类型分发。
+func (h *Handler) dispatch(ctx context.Context, env pkgqueue.Envelope) error {
 	switch env.Type {
 	case pkgqueue.TypeRealtimePushNotify:
 		return h.handlePushNotify(ctx, env.Payload)
@@ -97,6 +217,10 @@ func (h *Handler) Dispatch(ctx context.Context, body []byte) error {
 		return h.handlePaymentQuery(ctx, env.Payload)
 	case pkgqueue.TypePaymentReconcile:
 		return h.handlePaymentReconcile(ctx, env.Payload)
+	case pkgqueue.TypeEmailSend:
+		return h.handleEmailSend(ctx, env.Payload)
+	case pkgqueue.TypeNotifyFanout:
+		return h.handleNotifyFanout(ctx, env)
 	default:
 		return fmt.Errorf("unknown task type: %s", env.Type)
 	}
@@ -283,6 +407,75 @@ func (h *Handler) handleJPushRegister(ctx context.Context, payload []byte) error
 		zap.String("userId", p.UserID),
 		zap.String("deviceId", p.DeviceID),
 		zap.String("platform", p.Platform),
+	)
+	return nil
+}
+
+// handleEmailSend 异步发送认证邮件（验证邮箱 / 重置密码）。
+//
+// 与 SMS 占位不同：邮件必须真的发出去（token 只在邮件里），所以 sender 缺失
+// 返回 error 交重试/死信，不 ACK 丢弃。
+func (h *Handler) handleEmailSend(ctx context.Context, payload []byte) error {
+	p, err := pkgqueue.ParseEmailSendPayload(payload)
+	if err != nil {
+		return err
+	}
+	if h.email == nil {
+		return fmt.Errorf("email sender not wired, cannot send %s", p.Kind)
+	}
+	switch p.Kind {
+	case pkgqueue.EmailKindVerify:
+		if err := h.email.SendVerifyEmail(ctx, p.To, p.Token); err != nil {
+			return fmt.Errorf("send verify email: %w", err)
+		}
+	case pkgqueue.EmailKindPasswordReset:
+		if err := h.email.SendPasswordResetEmail(ctx, p.To, p.Token); err != nil {
+			return fmt.Errorf("send password reset email: %w", err)
+		}
+	default:
+		return fmt.Errorf("unknown email kind: %s", p.Kind)
+	}
+	h.log.Info("email task sent", zap.String("kind", p.Kind), zap.String("to", p.To))
+	return nil
+}
+
+// handleNotifyFanout 把一条通知展开成单用户推送任务。
+//
+// 子任务 ID = 父 task_id + 用户：父任务重投/重放时不会给同一用户重复入队，
+// 配合消费侧 SETNX 去重，整条链路是「至少一次投递、至多一次入队」。
+func (h *Handler) handleNotifyFanout(ctx context.Context, env pkgqueue.Envelope) error {
+	p, err := pkgqueue.ParseNotifyFanoutPayload(env.Payload)
+	if err != nil {
+		return err
+	}
+	if h.enqueue == nil {
+		return fmt.Errorf("queue client not wired, cannot fanout notify")
+	}
+	queued, skipped := 0, 0
+	for _, uid := range p.UserIDs {
+		uid = strings.TrimSpace(uid)
+		if uid == "" {
+			skipped++
+			continue
+		}
+		taskID := fmt.Sprintf("%s:%s", env.TaskID, uid)
+		if _, err := h.enqueue.EnqueuePushNotifyWithTaskID(ctx, pkgqueue.PushNotifyPayload{
+			UserID: uid,
+			Topic:  p.Topic,
+			Title:  p.Title,
+			Body:   p.Body,
+			Name:   p.Name,
+			Extra:  p.Extra,
+		}, taskID); err != nil {
+			return fmt.Errorf("fanout push to %s: %w", uid, err)
+		}
+		queued++
+	}
+	h.log.Info("notify fanout enqueued",
+		zap.String("task_id", env.TaskID),
+		zap.Int("users", len(p.UserIDs)),
+		zap.Int("queued", queued),
+		zap.Int("skipped", skipped),
 	)
 	return nil
 }

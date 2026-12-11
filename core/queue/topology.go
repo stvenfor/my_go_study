@@ -24,12 +24,13 @@ type taskTopology struct {
 }
 
 func newTaskTopology(cfg config.Config) taskTopology {
-	q := cfg.Queue
-	return taskTopology{
-		queue: q.RabbitMQQueue(),
-		dlx:   q.DeadLetterExchange(),
-		dlq:   q.DeadLetterQueue(),
-	}
+	r := cfg.Queue.DefaultRoute()
+	return taskTopology{queue: r.Name, dlx: r.DLX, dlq: r.DLQ}
+}
+
+// newRouteTopology 独立路由队列的拓扑（按类型拆分队列时每个队列各自一套 DLX/DLQ）。
+func newRouteTopology(r config.QueueRoute) taskTopology {
+	return taskTopology{queue: r.Name, dlx: r.DLX, dlq: r.DLQ}
 }
 
 // queueArgs 主队列参数。

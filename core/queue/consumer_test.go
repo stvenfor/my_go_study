@@ -62,9 +62,9 @@ func newTestConsumer(maxRetries int, rec *publishRecorder) *Consumer {
 		dlq:        "q.dlq",
 		maxRetries: maxRetries,
 		timeout:    time.Second,
-		dlqWired:   true,
 		log:        zap.NewNop(),
 	}
+	c.dlqWired.Store(true)
 	c.publish = rec.fn
 	return c
 }

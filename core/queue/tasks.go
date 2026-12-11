@@ -17,6 +17,16 @@ const (
 	TypePaymentQueryPending = "payment:query_pending"
 	// TypePaymentReconcile T+1 对账：比对本日流水与渠道事实，差异落表。
 	TypePaymentReconcile = "payment:reconcile"
+	// TypeEmailSend 认证邮件异步发送（验证邮箱 / 重置密码）。
+	TypeEmailSend = "email:send"
+	// TypeNotifyFanout 一条通知扇出给多个用户（社区点赞/评论/关注）。
+	TypeNotifyFanout = "notify:fanout"
+)
+
+// 邮件类型取值（EmailSendPayload.Kind）。
+const (
+	EmailKindVerify        = "verify_email"
+	EmailKindPasswordReset = "reset_password"
 )
 
 // Envelope 入队/消费统一信封。
@@ -63,6 +73,27 @@ type PaymentQueryPendingPayload struct{}
 // Date 为空表示「昨天」；显式传 2026-11-03 可人工补跑某日。
 type PaymentReconcilePayload struct {
 	Date string `json:"date,omitempty"`
+}
+
+// EmailSendPayload 邮件发送任务载荷。
+// Kind 区分模板（verify_email / reset_password），Token 是邮件里的链接凭证。
+type EmailSendPayload struct {
+	Kind  string `json:"kind"`
+	To    string `json:"to"`
+	Token string `json:"token"`
+}
+
+// NotifyFanoutPayload 一条通知扇出给多个用户。
+//
+// 扇出在 worker 侧展开成单用户的 realtime:push_notify，子任务 ID 由
+// 「父任务 ID + 用户」派生，重投时天然幂等（不会给同一用户重复推送）。
+type NotifyFanoutPayload struct {
+	UserIDs []string       `json:"userIds"`
+	Topic   string         `json:"topic,omitempty"`
+	Title   string         `json:"title"`
+	Body    string         `json:"body"`
+	Name    string         `json:"name,omitempty"`
+	Extra   map[string]any `json:"extra,omitempty"`
 }
 
 func newEnvelope(taskType string, payload any, taskID string) (Envelope, error) {
@@ -138,6 +169,34 @@ func ParsePaymentReconcilePayload(payload []byte) (PaymentReconcilePayload, erro
 	var p PaymentReconcilePayload
 	if err := json.Unmarshal(payload, &p); err != nil {
 		return PaymentReconcilePayload{}, fmt.Errorf("unmarshal payment reconcile payload: %w", err)
+	}
+	return p, nil
+}
+
+// NewEmailSendTask 创建邮件发送任务。
+func NewEmailSendTask(p EmailSendPayload) (Envelope, error) {
+	return newEnvelope(TypeEmailSend, p, "")
+}
+
+// ParseEmailSendPayload 解析邮件发送任务载荷。
+func ParseEmailSendPayload(payload []byte) (EmailSendPayload, error) {
+	var p EmailSendPayload
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return EmailSendPayload{}, fmt.Errorf("unmarshal email payload: %w", err)
+	}
+	return p, nil
+}
+
+// NewNotifyFanoutTask 创建通知扇出任务。
+func NewNotifyFanoutTask(p NotifyFanoutPayload) (Envelope, error) {
+	return newEnvelope(TypeNotifyFanout, p, "")
+}
+
+// ParseNotifyFanoutPayload 解析通知扇出任务载荷。
+func ParseNotifyFanoutPayload(payload []byte) (NotifyFanoutPayload, error) {
+	var p NotifyFanoutPayload
+	if err := json.Unmarshal(payload, &p); err != nil {
+		return NotifyFanoutPayload{}, fmt.Errorf("unmarshal notify fanout payload: %w", err)
 	}
 	return p, nil
 }

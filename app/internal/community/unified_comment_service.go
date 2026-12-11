@@ -803,6 +803,12 @@ func (u *Service) addCommentCanonical(ctx context.Context, viewerID string, post
 	if err != nil {
 		return nil, true, err
 	}
+	// 统一评论是生产写入路径，通知必须挂在这里；target.AuthorID 是权威的 post 作者。
+	authorID := ""
+	if target.AuthorID != nil {
+		authorID = *target.AuthorID
+	}
+	u.notifyNewComment(ctx, viewerID, authorID, postID.String(), content)
 	dto := legacyCommentDTO(*row, postID, authors)
 	return &dto, true, nil
 }

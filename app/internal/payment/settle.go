@@ -6,11 +6,20 @@ package payment
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 
+	"app/internal/outbox"
 	"go.uber.org/zap"
 	"model/entity"
 )
+
+// paidPushTaskType 与 core/queue.TypeRealtimePushNotify 一致。
+//
+// 这里不直接 import core/queue：支付域不该为「任务类型字符串」依赖基建包，
+// 两边都有测试守着信封载荷结构（worker handler 侧解析 PushNotifyPayload）。
+const paidPushTaskType = "realtime:push_notify"
 
 // Settler 业务域收到「渠道已收款」后的核销动作。
 // refID 由各域自己解析（商城是 order_id，会员是 membership order_id）。
@@ -117,6 +126,10 @@ func (u *Service) settleByFact(ctx context.Context, channel string, fact *notify
 			// 业务侧没做成，流水回滚为 pending（渠道重投/查单仍可补齐）。
 			return errors.Join(ErrSettleNotCommitted, err)
 		}
+		// 「支付成功」通知与核销同事务落 outbox：relay 异步投递，进程崩溃也不丢。
+		if err := u.enqueuePaidPush(ctx, settled); err != nil {
+			return err
+		}
 		res.NewlySettled = true
 		res.Reason = "settled"
 		return nil
@@ -125,4 +138,37 @@ func (u *Service) settleByFact(ctx context.Context, channel string, fact *notify
 		return res, err
 	}
 	return res, nil
+}
+
+// enqueuePaidPush 在核销事务内落一条「支付成功」推送事件。
+//
+// 走 outbox 而不是直接 publish：核销事务提交与事件落库必须原子。
+// insert 失败即整个核销回滚，流水保持 pending，渠道会重投回调 —— 不会出现
+// 「钱已收、用户永远收不到通知」。载荷结构对应 queue.PushNotifyPayload。
+func (u *Service) enqueuePaidPush(ctx context.Context, rec *entity.WysPaymentRecord) error {
+	if u.outbox == nil || rec == nil || rec.UserID == "" {
+		return nil
+	}
+	body := fmt.Sprintf("支付金额 ¥%.2f 已到账", float64(rec.AmountFen)/100)
+	payload, err := json.Marshal(map[string]any{
+		"userId": rec.UserID,
+		"topic":  entity.TopicSysNotify,
+		"title":  "支付成功",
+		"body":   body,
+		"name":   entity.EventSysNotifyShow,
+		"extra": map[string]any{
+			"type":         "payment.paid",
+			"ref_type":     rec.RefType,
+			"ref_id":       rec.RefID,
+			"out_trade_no": rec.OutTradeNo,
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("marshal paid push payload: %w", err)
+	}
+	return u.outbox.Enqueue(ctx, outbox.Event{
+		Aggregate: "payment",
+		Type:      paidPushTaskType,
+		Payload:   payload,
+	})
 }

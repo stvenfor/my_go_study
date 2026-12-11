@@ -59,6 +59,39 @@ var (
 		},
 		[]string{"name"},
 	)
+	// MQPublishTotal 入队结果（type=任务类型, result=ok/error）。
+	MQPublishTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "mq_publish_total",
+			Help: "Messages published to the task queue by task type and result.",
+		},
+		[]string{"type", "result"},
+	)
+	// MQConsumeTotal 消费结果（result=ok/retry/dlq/duplicate）。
+	MQConsumeTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "mq_consume_total",
+			Help: "Task queue messages consumed by task type and result (ok/retry/dlq/duplicate).",
+		},
+		[]string{"type", "result"},
+	)
+	// MQConsumeDuration 单条任务处理耗时。
+	MQConsumeDuration = prometheus.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Name:    "mq_consume_duration_seconds",
+			Help:    "Task handler latency by task type.",
+			Buckets: []float64{0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60},
+		},
+		[]string{"type"},
+	)
+	// MQOutboxRelayTotal 事务 outbox 投递结果（processed/failed/dead）。
+	MQOutboxRelayTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "mq_outbox_relay_total",
+			Help: "Transactional outbox relay outcomes for the task queue (processed/failed/dead).",
+		},
+		[]string{"result"},
+	)
 )
 
 func init() {
@@ -71,6 +104,10 @@ func init() {
 		ESSearchTotal,
 		ESOutboxRelayTotal,
 		DegradedPathsTotal,
+		MQPublishTotal,
+		MQConsumeTotal,
+		MQConsumeDuration,
+		MQOutboxRelayTotal,
 	)
 }
 

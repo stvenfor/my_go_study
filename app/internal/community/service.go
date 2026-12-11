@@ -48,10 +48,19 @@ type PushNotifier interface {
 	Notify(ctx context.Context, req PushRequest) error
 }
 
+// FanoutNotifier 互动通知扇出（点赞 / 评论 / 关注）。
+//
+// 与 PushNotifier 分开：这条路径走 MQ 的 notify:fanout 任务，由 worker 展开成
+// 单用户推送（可重试、可死信），而不是在 HTTP 请求里同步投递。nil = 不通知。
+type FanoutNotifier interface {
+	NotifyFanout(ctx context.Context, userIDs []string, title, body string, extra map[string]any) error
+}
+
 // Service 社区动态。
 type Service struct {
 	repo          Repository
 	push          PushNotifier // 可为 nil
+	fanout        FanoutNotifier
 	inviteUserIDs []string
 	unified       *unifiedComments // 统一评论已接线（nil = 未接线，保持 legacy 行为）
 }
@@ -63,6 +72,49 @@ func NewService(repo Repository, push PushNotifier, inviteUserIDs []string) *Ser
 		push:          push,
 		inviteUserIDs: inviteUserIDs,
 	}
+}
+
+// WithFanoutNotifier 注入互动通知（队列未启用时传 nil，互动行为不受影响）。
+func (u *Service) WithFanoutNotifier(n FanoutNotifier) *Service {
+	if u != nil {
+		u.fanout = n
+	}
+	return u
+}
+
+// notifyFanout 互动通知：best-effort，通知失败不影响点赞/评论/关注本身
+// （与 notifyAskEveryone 的降级语义一致；失败由 MQ 侧重试/告警兜住）。
+func (u *Service) notifyFanout(ctx context.Context, userIDs []string, title, body string, extra map[string]any) {
+	if u == nil || u.fanout == nil || len(userIDs) == 0 {
+		return
+	}
+	_ = u.fanout.NotifyFanout(ctx, userIDs, title, body, extra)
+}
+
+// notifyNewComment 评论通知 post 作者（截断文案，避免推送体过长）。
+func (u *Service) notifyNewComment(ctx context.Context, actorID, postAuthorID, postID, content string) {
+	body := content
+	if r := []rune(body); len(r) > 40 {
+		body = string(r[:40]) + "…"
+	}
+	u.notifyFanout(ctx, othersExcept(actorID, postAuthorID), "有人评论了你的动态", body, map[string]any{
+		"type":      "community.comment",
+		"post_id":   postID,
+		"deep_link": "/community?post_id=" + postID,
+	})
+}
+
+// othersExcept 过滤掉操作者自己与空串。
+func othersExcept(self string, ids ...string) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" || id == self {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
 }
 
 func (u *Service) EnsureSeed(ctx context.Context) error {
@@ -429,7 +481,15 @@ func (u *Service) FollowUser(ctx context.Context, followerID, followeeID string)
 		return fmt.Errorf("%w: followee_id", ErrInvalid)
 	}
 	_, err := u.repo.FollowUser(ctx, followerID, followeeID)
-	return err
+	if err != nil {
+		return err
+	}
+	u.notifyFanout(ctx, othersExcept(followerID, followeeID), "有人关注了你", "有新的粉丝关注了你", map[string]any{
+		"type":      "community.follow",
+		"user_id":   followerID,
+		"deep_link": "/community?user_id=" + followerID,
+	})
+	return nil
 }
 
 func (u *Service) UnfollowUser(ctx context.Context, followerID, followeeID string) error {
@@ -489,6 +549,13 @@ func (u *Service) SetLike(ctx context.Context, viewerID, postID string, liked bo
 	if err != nil {
 		return nil, err
 	}
+	if liked {
+		u.notifyFanout(ctx, othersExcept(viewerID, post.UserID), "有人赞了你的动态", "你的动态收到了一个赞", map[string]any{
+			"type":      "community.like",
+			"post_id":   postID,
+			"deep_link": "/community?post_id=" + postID,
+		})
+	}
 	return u.buildPostDTO(ctx, post, viewerID, true)
 }
 
@@ -545,7 +612,8 @@ func (u *Service) AddComment(ctx context.Context, viewerID, postID, content stri
 	if handled {
 		return dto, err
 	}
-	if _, err := u.repo.GetPost(ctx, id); err != nil {
+	post, err := u.repo.GetPost(ctx, id)
+	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return nil, ErrNotFound
 		}
@@ -557,6 +625,7 @@ func (u *Service) AddComment(ctx context.Context, viewerID, postID, content stri
 	if err := u.repo.CreateComment(ctx, c); err != nil {
 		return nil, err
 	}
+	u.notifyNewComment(ctx, viewerID, post.UserID, postID, content)
 	dtos, err := u.mapComments(ctx, []entity.WysPostComment{*c})
 	if err != nil || len(dtos) == 0 {
 		return nil, err

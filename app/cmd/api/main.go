@@ -42,6 +42,7 @@ import (
 	"app/internal/mine_service"
 	"app/internal/music"
 	"app/internal/new_car_follow"
+	"app/internal/outbox"
 	"app/internal/payment"
 	"app/internal/points"
 	"app/internal/purchase_calculator"
@@ -257,7 +258,9 @@ func run() error {
 		membershipRepo := membership.NewPostgresRepository(db)
 		// payment 只建一次实例：流水仓储要有 DB，回调核销要回调 mall 做发货。
 		// （原先这里与下方各建一次、都无仓储，等于「生成即丢 out_trade_no」。）
-		paymentSvc = payment.NewService(cfg.ThirdParty, payment.NewPostgresRepository(db)).WithLogger(log)
+		paymentSvc = payment.NewService(cfg.ThirdParty, payment.NewPostgresRepository(db)).WithLogger(log).
+			// API 也会核销回调：「支付成功」通知与核销同事务落 outbox，由 worker relay 投递。
+			WithOutbox(outbox.NewWriter(db))
 		mallSvc.WithPayment(paymentSvc)
 		huaweiVerifier := membership.NewLiveHuaweiSubscriptionVerifier(cfg.ThirdParty.HuaweiIAP)
 		appleVerifier := membership.NewLiveAppleReceiptVerifier(cfg.ThirdParty.AppleIAP)
@@ -376,6 +379,19 @@ func run() error {
 					return float64(depth), err
 				},
 			))
+			// 每个业务队列的堆积深度（按类型拆队列后逐个暴露；单队列模式只有一条）。
+			for _, name := range queueClient.QueueNames() {
+				queueName := name
+				metrics.Registry.MustRegister(metrics.NewDepthCollector(
+					"mq_queue_depth",
+					"Messages ready in the task queue, by queue name.",
+					map[string]string{"queue": queueName},
+					func() (float64, error) {
+						depth, err := queueClient.Depth(queueName)
+						return float64(depth), err
+					},
+				))
+			}
 			pushEnqueuer = repoqueue.NewPushEnqueuer(queueClient)
 			fanoutSub = queue.NewFanoutSubscriber(
 				redisClient,
@@ -399,6 +415,9 @@ func run() error {
 			// PushNotifier，装配处用适配器把 PushRequest 桥到 RealtimePushInput。
 			// 批 4 切完 realtime 后删除适配器，直接传 realtime 域的公开 Service。
 			communitySvc = community.NewService(communityRepo, communityPushAdapter{uc: pushUC}, cfg.Community.AskEveryoneInviteUserIDs)
+			// 互动通知（点赞/评论/关注）走 MQ 的 notify:fanout：接口只入队，
+			// worker 展开成单用户推送（可重试/死信）。队列未启用时为 nil，静默不通知。
+			communitySvc.WithFanoutNotifier(repoqueue.NewFanoutNotifier(queueClient))
 			// 统一评论：同一实例实现 CommentStore/CommentLookup/CommentRollout；
 			// admin 能力由 access 的 platform_admin 角色派生。A/B/C 时统一 API 返回 503，
 			// legacy 读写保持成对；C 仅内部 shadow 核对；D 原子切换后读/写 canonical。
