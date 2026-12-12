@@ -34,7 +34,7 @@
   - [ ] 所有状态枚举列有 `CHECK` 约束，`qty`/`refund_amount` 有非负/正值约束（`wys_mall_refund.amount CHECK > 0` 的先例）
   - [ ] `wys_mall_return` 支持**部分退款**：行级 `return_item` 金额相加 ≤ 订单行实付，SQL 层有可校验路径（约束或查询口径写进文档）
   - [ ] `docs/mall-aftersales-schema.md`：对象图（Order → Return → ReturnItem → Refund、Order → Shipment）、每列语义、状态机迁移表、`sku_id` vs `sku_code` vs 兑换码的标识口径
-  - [ ] `docs/placeholder-inventory.md` 登记「5 表已建、零读写路径」= **`Placeholder`**（这是本片唯一合法完成态，除非同批带上 ma-4）
+  - [ ] `docs/reference/placeholder-inventory.md` 登记「5 表已建、零读写路径」= **`Placeholder`**（这是本片唯一合法完成态，除非同批带上 ma-4）
   - [ ] 路由基线测试不受影响（本片不加路由，`domain_routes_test.go` 应零改动 → 用它证明没扩范围）
 - 文件白名单:
   - `migrations/20261125*__mall_aftersales_schema.{up,down}.sql`（新建）
@@ -42,8 +42,8 @@
   - `model/entity/aftersales.go`（新建）
   - `model/entity/mall.go`（仅新增 refund/payment 补列对应的字段）
   - `docs/mall-aftersales-schema.md`（新建）
-  - `docs/acceptance-records/2026-11-25-ma-2-aftersales-schema.md`
-  - `docs/placeholder-inventory.md`（追加式）
+  - `docs/archive/acceptance/2026-11-25-ma-2-aftersales-schema.md`
+  - `docs/reference/placeholder-inventory.md`（追加式）
   - `plans/slices/ma-2-aftersales-schema.md`（仅 Context Card）
 - 文件黑名单:
   - `app/internal/mall/**`（任何 `.go` —— 本片不写仓储与 Service，守 R3/文件锁）
@@ -60,7 +60,7 @@
   - 重复索引复证：`select indexname from pg_indexes where tablename like 'wys_mall%' …`（h10 口径）
   - `GOTOOLCHAIN=local go build all`、`go -C model test ./... `（若加 entity 单测）
   - 路由零改动证明：`go -C app test ./internal/delivery/http/router/ -count=1` 且 `git diff --name-only` 不含 `router.go`
-- 证据: `docs/acceptance-records/2026-11-25-ma-2-aftersales-schema.md`
+- 证据: `docs/archive/acceptance/2026-11-25-ma-2-aftersales-schema.md`
 
 ## 范围调整（落地时确定，2026-11-25）
 
@@ -71,7 +71,7 @@
   ma-7 已把「商品挂类目 + 类目列表」列入自己的 ONLY 清单。
 - **本片顺带修掉存量缺陷 D-1**（已付订单取消被 `chk_wys_mall_order_channel_when_paid` 拦死，
   临时库已复现 SQLSTATE 42809），否则 ma-1 / ma-5 的取消与退款链路无法落库。
-  取证与修法见 `docs/acceptance-records/2026-11-25-ma-2-aftersales-schema.md`。
+  取证与修法见 `docs/archive/acceptance/2026-11-25-ma-2-aftersales-schema.md`。
 - 实测状态：`Migrated`（DDL + 实体 + 双真相闸门），域能力仍 `Placeholder`（0 路由）。
 
 ## Context Card — ma-2-aftersales-schema

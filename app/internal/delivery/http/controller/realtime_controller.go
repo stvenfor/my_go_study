@@ -7,7 +7,7 @@ import (
 
 	"app/internal/delivery/http/dto/request"
 	"app/internal/delivery/http/dto/response"
-	"app/internal/usecase"
+	"app/internal/realtime"
 	"common/logger"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -15,16 +15,16 @@ import (
 
 // RealtimeController Realtime HTTP 控制器。
 type RealtimeController struct {
-	ticketUC *usecase.RealtimeTicketUsecase
-	syncUC   *usecase.RealtimeSyncUsecase
-	pushUC   *usecase.RealtimePushUsecase
+	ticketUC *realtime.TicketUsecase
+	syncUC   *realtime.SyncUsecase
+	pushUC   *realtime.PushUsecase
 }
 
 // NewRealtimeController 创建 Realtime 控制器。
 func NewRealtimeController(
-	ticketUC *usecase.RealtimeTicketUsecase,
-	syncUC *usecase.RealtimeSyncUsecase,
-	pushUC *usecase.RealtimePushUsecase,
+	ticketUC *realtime.TicketUsecase,
+	syncUC *realtime.SyncUsecase,
+	pushUC *realtime.PushUsecase,
 ) *RealtimeController {
 	return &RealtimeController{
 		ticketUC: ticketUC,
@@ -45,7 +45,7 @@ func (ctrl *RealtimeController) WSTicket(c *gin.Context) {
 	var req request.RealtimeTicketRequest
 	_ = c.ShouldBindJSON(&req)
 
-	result, err := ctrl.ticketUC.Issue(c.Request.Context(), usecase.RealtimeTicketInput{
+	result, err := ctrl.ticketUC.Issue(c.Request.Context(), realtime.TicketInput{
 		UserID:   user.ID,
 		Platform: req.Platform,
 		ConnID:   req.ConnID,
@@ -78,7 +78,7 @@ func (ctrl *RealtimeController) Sync(c *gin.Context) {
 		return
 	}
 
-	result, err := ctrl.syncUC.Sync(c.Request.Context(), usecase.RealtimeSyncInput{
+	result, err := ctrl.syncUC.Sync(c.Request.Context(), realtime.SyncInput{
 		UserID:   user.ID,
 		SinceSeq: req.SinceSeq,
 		Topics:   req.Topics,
@@ -119,7 +119,7 @@ func (ctrl *RealtimeController) Push(c *gin.Context) {
 		return
 	}
 
-	out, err := ctrl.pushUC.PushToUser(c.Request.Context(), usecase.RealtimePushInput{
+	out, err := ctrl.pushUC.PushToUser(c.Request.Context(), realtime.PushInput{
 		UserID: user.ID,
 		Topic:  req.Topic,
 		Title:  req.Title,

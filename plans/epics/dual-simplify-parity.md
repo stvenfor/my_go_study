@@ -4,7 +4,7 @@ Program：`plans/2026-09-23-dual-simplify-program.md`
 
 ## Backlog
 
-R01→R22 见 `docs/module-parity-go-flutter.md`；每轮 Slice：`plans/slices/simplify-Rxx-*.md` + 报告 `docs/simplify-reports/Rxx-*.md`。
+R01→R22 见 `docs/architecture/module-parity-go-flutter.md`；每轮 Slice：`plans/slices/simplify-Rxx-*.md` + 报告 `docs/archive/simplify-r1/Rxx-*.md`。
 
 ## 规则
 

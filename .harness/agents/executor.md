@@ -48,5 +48,5 @@
 ## 栈映射
 
 分层与命令：仓库根 `/AGENTS.md`  
-Supabase：`docs/supabase-integration.md`  
+Supabase：`docs/architecture/supabase-integration.md`  
 路径：`cmd/` · `internal/delivery|usecase|domain|repository` · `pkg/`

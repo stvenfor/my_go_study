@@ -13,7 +13,7 @@
   - summary 顶栏（本人×当前店：跟进中/逾期/按意向高中低计数可简化为四格：全部跟进中、逾期、高意向、战败）
   - SessionAuth；`owner_user_id=session`；`store_id=current_store`
   - usecase 单测：非法级别拒绝；H/A→高、B→中、E→低；越权读失败
-  - 文档：`docs/new-car-follow-api.md` 短文 + 可选 ADR
+  - 文档：`docs/domains/new-car-follow-api.md` 短文 + 可选 ADR
   - Flutter：列表 Tab（可按意向高/中/低 + 逾期）、建档选级别 ABEH、详情展示级别与意向档（配对仓，人证）
 - 不做:
   - 跟进流水表与 `/logs`（→ C2）
@@ -42,7 +42,7 @@
   - internal/delivery/http/router/router.go
   - cmd/api/main.go
   - migrations/*new_car_follow*
-  - docs/new-car-follow-api.md
+  - docs/domains/new-car-follow-api.md
   - docs/adr/*new-car-follow*
   - CONTEXT.md
   - plans/epics/new-car-follow.md
@@ -56,7 +56,7 @@
 - 验证命令:
   - go test ./internal/usecase/ -count=1 -run Follow
   - make agent-pre（若已落地 check-brief）
-- 证据: docs/acceptance-records/2026-09-22-new-car-follow-c1.md
+- 证据: docs/archive/acceptance/2026-09-22-new-car-follow-c1.md
 - Accept 模式: Partial（Go 机跑 + Flutter 人证联调）
 
 ## 跟进级别契约（本 Slice 冻结）

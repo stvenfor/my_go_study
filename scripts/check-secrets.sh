@@ -115,7 +115,7 @@ check_env_values() {
     [[ -z "$value" ]] && continue
 
     if [[ $lab -eq 1 ]]; then
-      is_weak_value "$value" && warn "$file:$key 仍是占位默认值（lab 有意入库；部署前必改，见 docs/startup-guide.md）"
+      is_weak_value "$value" && warn "$file:$key 仍是占位默认值（lab 有意入库；部署前必改，见 docs/ops/startup-guide.md）"
       continue
     fi
     if is_weak_value "$value"; then

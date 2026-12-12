@@ -19,7 +19,8 @@ import (
 	"time"
 
 	"app/internal/payment"
-	"app/internal/usecase"
+	"app/internal/push"
+	"app/internal/realtime"
 	"common/config"
 	"common/metrics"
 	pkgqueue "core/queue"
@@ -59,7 +60,7 @@ func (s redisDedupStore) Release(ctx context.Context, key string) error {
 
 // EmailSender 邮件发送端口（worker 侧最小依赖）。
 //
-// 不直接用 usecase.EmailSender：认证域的同步发信实现与本包无关，
+// 不直接用 auth.EmailSender：认证域的同步发信实现与本包无关，
 // 这里只要「能发这两种邮件」；usecase 的 SMTP 实现天然满足。
 type EmailSender interface {
 	SendVerifyEmail(ctx context.Context, to, token string) error
@@ -68,11 +69,11 @@ type EmailSender interface {
 
 // Handler 按任务类型分发业务逻辑。
 type Handler struct {
-	deliver  *usecase.RealtimePushUsecase
+	deliver  *realtime.PushUsecase
 	sessions repository.SessionRepository
 	enqueue  *pkgqueue.Client
-	hourly   *usecase.HourlyNotifyUsecase
-	jpushUC  *usecase.JPushUsecase
+	hourly   *push.HourlyNotifyUsecase
+	jpushUC  *push.JPushUsecase
 	pay      *payment.Service
 	email    EmailSender
 	cfg      config.Config
@@ -84,7 +85,7 @@ type Handler struct {
 
 // NewHandler 创建任务处理器。
 func NewHandler(
-	deliver *usecase.RealtimePushUsecase,
+	deliver *realtime.PushUsecase,
 	sessions repository.SessionRepository,
 	enqueue *pkgqueue.Client,
 	cfg config.Config,
@@ -95,7 +96,7 @@ func NewHandler(
 		deliver:  deliver,
 		sessions: sessions,
 		enqueue:  enqueue,
-		hourly:   usecase.NewHourlyNotifyUsecase(cfg),
+		hourly:   push.NewHourlyNotifyUsecase(cfg),
 		cfg:      cfg,
 		redis:    redisClient,
 		dedupTTL: cfg.Queue.DedupTTL(),
@@ -108,7 +109,7 @@ func NewHandler(
 }
 
 // WithJPush 注入极光设备登记 usecase（可选）。
-func (h *Handler) WithJPush(uc *usecase.JPushUsecase) *Handler {
+func (h *Handler) WithJPush(uc *push.JPushUsecase) *Handler {
 	if h != nil {
 		h.jpushUC = uc
 	}
@@ -279,7 +280,7 @@ func (h *Handler) handlePushNotify(ctx context.Context, payload []byte) error {
 	if err != nil {
 		return err
 	}
-	_, _, err = h.deliver.DeliverPush(ctx, usecase.RealtimePushInput{
+	_, _, err = h.deliver.DeliverPush(ctx, realtime.PushInput{
 		UserID: p.UserID,
 		Topic:  p.Topic,
 		Title:  p.Title,
@@ -374,7 +375,7 @@ func (h *Handler) handleSendSMS(ctx context.Context, payload []byte) error {
 		return fmt.Errorf("unmarshal sms payload: %w", err)
 	}
 	// 供应商未接入：返回 error 会触发无限重投，故 ACK 丢弃，但必须 Warn 可见。
-	// 登记见 docs/placeholder-inventory.md。
+	// 登记见 docs/reference/placeholder-inventory.md。
 	h.log.Warn("sms task NOT IMPLEMENTED: provider not integrated, task acked and dropped",
 		zap.String("phone", p.Phone),
 		zap.String("status", "placeholder"),
@@ -394,7 +395,7 @@ func (h *Handler) handleJPushRegister(ctx context.Context, payload []byte) error
 		)
 		return nil
 	}
-	_, err := h.jpushUC.RegisterDevice(ctx, usecase.RegisterDeviceInput{
+	_, err := h.jpushUC.RegisterDevice(ctx, push.RegisterDeviceInput{
 		UserID:         p.UserID,
 		DeviceID:       p.DeviceID,
 		Platform:       p.Platform,
@@ -485,6 +486,6 @@ func NewDeliveryPushUsecase(
 	events repository.RealtimeEventRepository,
 	cfg config.Config,
 	publisher *pkgqueue.FanoutPublisher,
-) *usecase.RealtimePushUsecase {
-	return usecase.NewRealtimePushUsecase(events, cfg, publisher, nil)
+) *realtime.PushUsecase {
+	return realtime.NewPushUsecase(events, cfg, publisher, nil)
 }

@@ -6,7 +6,7 @@ import (
 	"errors"
 
 	"app/internal/delivery/http/dto/response"
-	"app/internal/usecase"
+	"app/internal/shared"
 	"github.com/gin-gonic/gin"
 )
 
@@ -45,7 +45,7 @@ func RequireActiveAccount(check AccountChecker) gin.HandlerFunc {
 			err = check.AllowsRequest(c.Request.Context(), user.ID)
 		}
 		if err != nil {
-			if errors.Is(err, usecase.ErrTokenRevoked) {
+			if errors.Is(err, shared.ErrTokenRevoked) {
 				response.BackendErrorWithCode(c, 401, response.CodeTokenRevoked, "登录状态已失效，请重新登录")
 			} else {
 				response.BackendError(c, 403, "账号不可用")
@@ -71,7 +71,7 @@ func RequireVerifiedEmail(check EmailVerificationChecker) gin.HandlerFunc {
 			return
 		}
 		if err := check.AllowsVerifiedRequest(c.Request.Context(), user.ID); err != nil {
-			if de, ok := usecase.AsDomainError(err); ok {
+			if de, ok := shared.AsDomainError(err); ok {
 				response.BackendError(c, de.HTTPStatus, de.Message)
 			} else {
 				response.BackendError(c, 403, "请先完成邮箱验证")

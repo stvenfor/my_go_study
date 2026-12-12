@@ -12,7 +12,7 @@
   - 配置：`deploy/observability/`（或等价）— scrape `app:8080/metrics`、基础 dashboard 导入卷、Alertmanager 路由
   - **飞书 webhook**：Alertmanager receiver 指向可配 URL（`.env.lan` / env `FEISHU_ALERT_WEBHOOK_URL`）；无 URL 时告警仍落 Alertmanager 本地（Partial 可）
   - 告警规则草稿：API 5xx、进程 down、（可选）queue/worker 后续 C2 再补
-  - 文档：`docs/observability-lan.md` — `make lan-up` 后访问 Grafana/Prometheus 端口与默认账密
+  - 文档：`docs/ops/observability-lan.md` — `make lan-up` 后访问 Grafana/Prometheus 端口与默认账密
   - `make lan-up` **默认拉起**上述服务（人已确认环境 = lan-up）
 - 不做:
   - RabbitMQ / ES / Eino / 改 Asynq
@@ -37,7 +37,7 @@
   - scripts/
   - .env.lan.example
   - .env.example
-  - docs/observability-lan.md
+  - docs/ops/observability-lan.md
   - plans/slices/cs-agent-c1-observability-lan.md
 - 文件黑名单:
   - pkg/queue/
@@ -46,7 +46,7 @@
 - 验证命令:
   - go build ./cmd/api
   - go test ./pkg/metrics/... ./internal/delivery/http/middleware/... -count=1
-- 证据: docs/acceptance-records/YYYY-MM-DD-cs-agent-c1-observability-lan.md
+- 证据: docs/archive/acceptance/YYYY-MM-DD-cs-agent-c1-observability-lan.md
 - Accept 模式: Partial（无真实飞书 URL 时 webhook 人证 Deferred）
 
 ## Context Card — cs-agent-c1-observability-lan

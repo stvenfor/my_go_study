@@ -1,3 +1,10 @@
+---
+status: accepted
+owner: backend
+last-reviewed: 2026-11-27
+supersedes: -
+---
+
 # Reverse fulfillment must restore stock and recycle virtual codes
 
 Status: **已实施（2026-11-25，用户指令「全部实施」后落地；人尚未逐条复核）**。本 ADR 的存在本身就是对一处编排失误的更正：
@@ -50,5 +57,5 @@ coordinator 曾把「取消已支付订单不回补库存、不回收兑换码�
 ## 关联
 
 - 配套：[`0020`](./0020-mall-original-channel-refund.md)（资金腿去向，已人批）
-- Slice：`plans/slices/ma-1-stock-restore-on-cancel.md`（已实施，见 `docs/acceptance-records/2026-11-25-mall-aftersales-implementation.md`）
+- Slice：`plans/slices/ma-1-stock-restore-on-cancel.md`（已实施，见 `docs/archive/acceptance/2026-11-25-mall-aftersales-implementation.md`）
 - Program：`plans/2026-11-25-mall-aftersales-program.md` 风险表 R1

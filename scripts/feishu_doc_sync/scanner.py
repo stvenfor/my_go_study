@@ -47,7 +47,7 @@ def load_config(config_path: Path) -> SyncConfig:
         project_folder=wiki.get("project_folder", "my_ai_project"),
         include=list(sync.get("include", [])),
         exclude=list(sync.get("exclude", [])),
-        manifest_path=(repo_root / paths.get("manifest", "docs/feishu-sync.manifest.json")).resolve(),
+        manifest_path=(repo_root / paths.get("manifest", "tools/feishu-sync/feishu-sync.manifest.json")).resolve(),
         repo_root=repo_root,
         strip_prefix=str(sync.get("strip_prefix", "") or "").strip().strip("/"),
     )

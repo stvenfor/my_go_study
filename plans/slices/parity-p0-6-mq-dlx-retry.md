@@ -29,7 +29,7 @@
   - docker/docker-compose.yml
   - deploy/observability/alerts.yml
   - scripts/
-  - docs/message-queue.md
+  - docs/architecture/message-queue.md
   - docs/
 - 文件黑名单:
   - app/internal/payment/
@@ -46,7 +46,7 @@
   - SIGTERM Worker 观察在途等待日志
   - `amtool check-config deploy/observability/alerts.yml`
   - `make check-secrets`
-- 证据: docs/acceptance-records/2026-11-<date>-parity-p0-6-mq-dlx-retry.md
+- 证据: docs/archive/acceptance/2026-11-<date>-parity-p0-6-mq-dlx-retry.md
 
 ## Context Card — parity-p0-6-mq-dlx-retry
 - 已完成:
@@ -57,7 +57,7 @@
   - `client.go`：publisher confirm（发布与读确认同锁串行）、`DLQDepth()`、`NewClient(cfg, log)`
   - `common/metrics.NewDepthCollector` + api main.go 注册 `rabbitmq_dlq_messages`；alerts.yml `queue` 组 2 条
   - `scripts/rabbitmq-ensure-dlq.sh`：status / recreate --yes / rename（零丢失改名迁移）
-  - `docs/message-queue.md`：可靠性章节 + 入口表更正（`pkg/queue` → `core/queue`）+ 重复投递语义表
+  - `docs/architecture/message-queue.md`：可靠性章节 + 入口表更正（`pkg/queue` → `core/queue`）+ 重复投递语义表
   - 硬门槛①③④ 实机 PASS；② 进程级 PASS（双进程），compose 级未跑
 - 未做/Deferred:
   - `realtime:push_notify` 服务端 `task_id` 去重（Brief 禁改投递语义）→ 验收条 7 保持未勾
@@ -66,8 +66,8 @@
   - `make lan-up` compose 闸门（本机 `:8080` 被无关进程占）→ 待环境空出来补跑
 - 关键文件: `core/queue/{topology,retry,consumer,client}.go`、`common/config/config.go`、
   `common/metrics/metrics.go`、`app/cmd/{worker,api,scheduler-trigger}/main.go`、
-  `deploy/observability/alerts.yml`、`scripts/rabbitmq-ensure-dlq.sh`、`docs/message-queue.md`
-- harness: post ok? — 是（record `docs/acceptance-records/2026-11-03-parity-p0-6-mq-dlx-retry.md`，status=Degraded + note；
+  `deploy/observability/alerts.yml`、`scripts/rabbitmq-ensure-dlq.sh`、`docs/architecture/message-queue.md`
+- harness: post ok? — 是（record `docs/archive/acceptance/2026-11-03-parity-p0-6-mq-dlx-retry.md`，status=Degraded + note；
   白名单偏差 2 处已在 record 点名：`app/cmd/api/main.go`、`app/cmd/scheduler-trigger/main.go`）
 - 下一 Slice 建议: M1 收尾汇报 → 进 P1-1 `parity-p1-1-request-id`（Worker 侧日志需与 request-id 打通）
 - 已知坑:

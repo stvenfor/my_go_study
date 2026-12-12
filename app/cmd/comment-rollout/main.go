@@ -9,7 +9,7 @@
 //	./scripts/load-env.sh go -C app run ./cmd/comment-rollout cutover
 //
 // 只操作当前 DATABASE_* 指向的库；不会自动选库、不会跳过阶段守卫。
-// 各阶段语义见 docs/unified-comments-backfill-runbook.md 与设计 §9.3。
+// 各阶段语义见 docs/ops/unified-comments-backfill-runbook.md 与设计 §9.3。
 package main
 
 import (

@@ -1,3 +1,10 @@
+---
+status: accepted
+owner: backend
+last-reviewed: 2026-11-07
+supersedes: -
+---
+
 # 商城组合支付口径 = 兑换率折算（部分取代 ADR-0008）
 
 Status: 2026-11-06 人批（口径选项②）。本 ADR **部分取代** [`0008-mall-points-and-mixed-payment.md`](./0008-mall-points-and-mixed-payment.md)：结算规则全部保留，被取代的只有 0008 里「Rejected: points offset N yuan」那一条对**定价与展示模型**的否决。
@@ -34,5 +41,5 @@ Status: 2026-11-06 人批（口径选项②）。本 ADR **部分取代** [`0008
 ## 关联
 
 - Slice：`plans/slices/harden-h9-mall-mixed-payment-deduction.md`（口径②落地）
-- 落地文档：`docs/mall-mixed-payment.md`
-- 证据：`docs/acceptance-records/2026-11-06-harden-h9-mall-mixed-payment-deduction.md`
+- 落地文档：`docs/domains/mall-mixed-payment.md`
+- 证据：`docs/archive/acceptance/2026-11-06-harden-h9-mall-mixed-payment-deduction.md`

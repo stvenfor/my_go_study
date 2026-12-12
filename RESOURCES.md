@@ -12,9 +12,9 @@
   学院派、含接口值内部表示（itab / iface）与设计取舍。被追问「interface 底层是什么、代价多少」时用。
 - [What "accept interfaces, return structs" means in Go](https://medium.com/@cep21/what-accept-interfaces-return-structs-means-in-go-2fe879e25ee8)
   对这条口号的细致反驳/限定。适合准备「这句话到底对不对」的追问，避免只会背口号。
-- 本仓库 [`docs/architecture-learning-guide.md`](./docs/architecture-learning-guide.md)
+- 本仓库 [`docs/architecture/learning-guide.md`](docs/architecture/learning-guide.md)
   分层、优缺点、认证/交易/Realtime 时序。**讲自己项目时的第一手依据**，面试答案的骨架应来自这里而非通用教程。
-- 本仓库 [`docs/feishu/go-deep-dive/01-工程结构与go-work多模块.md`](./docs/feishu/go-deep-dive/01-工程结构与go-work多模块.md) · [`03-启动流程与依赖注入.md`](./docs/feishu/go-deep-dive/03-启动流程与依赖注入.md)
+- 本仓库 [`docs/architecture/deep-dive/01-工程结构与go-work多模块.md`](./docs/architecture/deep-dive/01-工程结构与go-work多模块.md) · [`03-启动流程与依赖注入.md`](./docs/architecture/deep-dive/03-启动流程与依赖注入.md)
   模块划分与装配（`cmd/api/main.go` 里怎么把 Redis 实现塞进接口）。
 
 ## Wisdom (Communities)

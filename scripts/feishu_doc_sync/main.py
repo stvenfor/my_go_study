@@ -141,7 +141,7 @@ def build_parser() -> argparse.ArgumentParser:
     shared = argparse.ArgumentParser(add_help=False)
     shared.add_argument(
         "--config",
-        help="Path to feishu-sync.config.yaml (default: docs/feishu-sync.config.yaml)",
+        help="Path to feishu-sync.config.yaml (default: tools/feishu-sync/feishu-sync.config.yaml)",
     )
     shared.add_argument("--file", help="Sync a single markdown file (repo-relative path).")
     shared.add_argument("--dry-run", action="store_true", help="Print actions without calling Feishu.")

@@ -5,7 +5,7 @@
 ## Evidence
 
 - 三项选择均由其在 /teach 问卷中明确勾选，非推断。
-- 仓库侧旁证：已有 `docs/feishu/go-deep-dive/` 18 篇函数级学习笔记，说明读得懂代码、但「说出来」这条链还没被训练过。
+- 仓库侧旁证：已有 `docs/architecture/deep-dive/` 18 篇函数级学习笔记，说明读得懂代码、但「说出来」这条链还没被训练过。
 
 ## Implications
 

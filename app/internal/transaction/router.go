@@ -27,6 +27,15 @@ func NewRouter(svc *Service, sessionAuth, accountGate gin.HandlerFunc) *Router {
 	}
 }
 
+// BulkheadLimits 实现 shared.Bulkhead：流水读写与全文检索走不同的下游，
+// 搜索会更慢，所以分别限流（事务 48 / 搜索 32，单实例在途请求数）。
+func (r *Router) BulkheadLimits() map[string]int {
+	return map[string]int{
+		"/api/v1/transactions": 48,
+		"/api/v1/search":       32,
+	}
+}
+
 // Register 挂载 /api/v1/transactions、/api/v1/transactions/manage 与
 // /api/v1/search/transactions（共 12 条），对照切片前 transaction_routes.go 基线。
 //

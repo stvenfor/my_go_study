@@ -20,7 +20,7 @@
   - `scripts/`
   - `.github/workflows/`
   - `.harness/**`（仅机检脚本与新 rule 说明）
-  - `docs/acceptance-records/2026-11-05-harden-h3-ci-and-test-entrypoints.md`
+  - `docs/archive/acceptance/2026-11-05-harden-h3-ci-and-test-entrypoints.md`
   - `plans/slices/harden-h3-ci-and-test-entrypoints.md`（仅 Context Card）
 - 文件黑名单:
   - `app/**/*.go`、`core/**/*.go`、`model/**`、`common/**`
@@ -30,7 +30,7 @@
   - `make test-integration`
   - `make agent-pre`
   - 本地等效 CI：`go build all && go -C app test ./... -count=1`
-- 证据: `docs/acceptance-records/2026-11-05-harden-h3-ci-and-test-entrypoints.md`
+- 证据: `docs/archive/acceptance/2026-11-05-harden-h3-ci-and-test-entrypoints.md`
 
 ## 决策门（2026-11-06 已批）
 
@@ -64,7 +64,7 @@
   - 格式化 10 个既有未 gofmt 文件并清空 baseline（业务 .go 黑名单，另开 Slice）
 - 关键文件:
   - `Makefile:60-87`（四 target）、`.github/workflows/ci.yml`、`scripts/{gofmt-check,gofmt-baseline,test-integration,check-brief}.*`
-  - `docs/acceptance-records/2026-11-05-harden-h3-ci-and-test-entrypoints.md`
+  - `docs/archive/acceptance/2026-11-05-harden-h3-ci-and-test-entrypoints.md`
 - harness: post ok?
   - `make agent-pre`（check-brief）对全部 27 个 slice 零误报；`--self-test` PASS；未跑 `agent-post`（本仓未落地，见 unit-test-ci skill）
 - 下一 Slice 建议:

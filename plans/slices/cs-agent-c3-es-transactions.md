@@ -11,7 +11,7 @@
   - 写路径：Create/Update/Delete 交易后同步索引（失败打日志 + 指标；本轮可不做可靠 outbox，用 `ponytail:` 注明天花板）
   - 搜索 API：仅当前会话 `user_id`；全文查 note/category 等；返回与现有列表 JSON 风格兼容或明确新 DTO
   - 可选：启动时对当前用户空索引不强制全量 rebuild；提供 `scripts/` 简易 reindex（可 Partial）
-  - 配置 `ELASTICSEARCH_URL`；文档 `docs/elasticsearch-transactions.md`
+  - 配置 `ELASTICSEARCH_URL`；文档 `docs/architecture/elasticsearch-transactions.md`
   - Prometheus 可加索引失败计数（若 C1 已有 metrics 包）
 - 不做:
   - 二手车/其它业务表进 ES
@@ -38,8 +38,8 @@
   - internal/delivery/http/dto/
   - cmd/api/main.go
   - scripts/
-  - docs/elasticsearch-transactions.md
-  - docs/transactions-beginner-walkthrough.md（若需一句索引说明）
+  - docs/architecture/elasticsearch-transactions.md
+  - docs/guides/transactions-beginner-walkthrough.md（若需一句索引说明）
   - plans/slices/cs-agent-c3-es-transactions.md
 - 文件黑名单:
   - pkg/queue/（C2 已迁则勿回退 Asynq）
@@ -47,7 +47,7 @@
 - 验证命令:
   - go build ./cmd/api
   - go test ./internal/repository/es/... ./internal/usecase/ -count=1 -run 'Transaction|Elastic|Search'
-- 证据: docs/acceptance-records/YYYY-MM-DD-cs-agent-c3-es-transactions.md
+- 证据: docs/archive/acceptance/YYYY-MM-DD-cs-agent-c3-es-transactions.md
 - Accept 模式: Partial（全量 reindex 脚本可 Deferred）
 
 ## Context Card — cs-agent-c3-es-transactions
@@ -62,9 +62,9 @@
 - 关键文件:
   - internal/repository/es/*
   - internal/domain/repository/transaction_search.go
-  - docs/elasticsearch-transactions.md
+  - docs/architecture/elasticsearch-transactions.md
   - scripts/reindex_transactions_es.sh
-  - docs/acceptance-records/2026-09-28-cs-agent-c3-es-transactions.md
+  - docs/archive/acceptance/2026-09-28-cs-agent-c3-es-transactions.md
 - harness: post ok?
 - 下一 Slice 建议: cs-agent-c4-eino-cs-agent
 - 已知坑:

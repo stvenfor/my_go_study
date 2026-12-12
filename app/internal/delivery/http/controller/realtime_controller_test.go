@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"app/internal/delivery/http/dto/response"
-	"app/internal/usecase"
+	"app/internal/realtime"
 	"common/config"
 	"github.com/gin-gonic/gin"
 )
@@ -19,10 +19,10 @@ import (
 // usecase 未被调用、未入队。lastInput 用于断言目标锁定为会话用户。
 type recordingEnqueuer struct {
 	calls     int
-	lastInput usecase.RealtimePushInput
+	lastInput realtime.PushInput
 }
 
-func (e *recordingEnqueuer) EnqueueRealtimePush(_ context.Context, input usecase.RealtimePushInput) (string, error) {
+func (e *recordingEnqueuer) EnqueueRealtimePush(_ context.Context, input realtime.PushInput) (string, error) {
 	e.calls++
 	e.lastInput = input
 	return "task-1", nil
@@ -31,7 +31,7 @@ func (e *recordingEnqueuer) EnqueueRealtimePush(_ context.Context, input usecase
 func newSpyRealtimeController() (*RealtimeController, *recordingEnqueuer) {
 	cfg := config.Config{Queue: config.QueueConfig{Enabled: true}} // UseAsyncPush() == true
 	enq := &recordingEnqueuer{}
-	uc := usecase.NewRealtimePushUsecase(nil, cfg, nil, enq)
+	uc := realtime.NewPushUsecase(nil, cfg, nil, enq)
 	return NewRealtimeController(nil, nil, uc), enq
 }
 

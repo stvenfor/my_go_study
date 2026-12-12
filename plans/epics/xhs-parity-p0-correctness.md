@@ -1,8 +1,8 @@
 # Epic — xhs-parity-p0-correctness（正确性与资金安全）
 
 > Program: [`plans/2026-11-03-xhs-parity-program.md`](../2026-11-03-xhs-parity-program.md)
-> 差距来源: [`docs/xhs-benchmark-gap-analysis.md`](../docs/xhs-benchmark-gap-analysis.md) §5.1、§5.4、§5.5、§2.2-I12、§4.8、§7-P0
-> Acceptance 口径: 只认 `AGENTS.md` + 本 Epic/各 Slice Brief + `docs/acceptance-records/`（`.harness/rules/dual-truth.md`）
+> 差距来源: [`docs/archive/analysis/xhs-benchmark-gap-analysis.md`](../../docs/archive/analysis/xhs-benchmark-gap-analysis.md) §5.1、§5.4、§5.5、§2.2-I12、§4.8、§7-P0
+> Acceptance 口径: 只认 `AGENTS.md` + 本 Epic/各 Slice Brief + `docs/archive/acceptance/`（`.harness/rules/dual-truth.md`）
 
 ## 差距表
 
@@ -20,13 +20,13 @@
 
 | # | ID | ONLY 摘要 | 依赖 | Brief 已落盘 |
 |---|-----|-----------|------|--------------|
-| 1 | `parity-p0-1-migration-gate` | AutoMigrate/EnsureSchema 加 `APP_ENV` 守卫 + schema 版本校验 + 幂等补建迁移 | 无 | ☑ 已验收（Migrated，见 `docs/acceptance-records/2026-11-04-parity-p0-1-migration-gate.md`） |
-| 2 | `parity-p0-7-secret-hardening` | 启动期密钥强度校验 + `check-secrets` 增强 + compose 默认值去除 | 无 | ☑ 已验收（Degraded，见 `docs/acceptance-records/2026-11-03-parity-p0-7-secret-hardening.md`） |
-| 3 | `parity-p0-3-money-tx-atomic` | service 层 `WithTx` 最小入口 + 商城支付单事务 + 补偿不吞错 + 真库回滚测试 | 无（为 P0-2 提供事务入口） | ☑ 已验收（Migrated，见 `docs/acceptance-records/2026-11-04-parity-p0-3-money-tx-atomic.md`；HTTP 下单-支付-取消冒烟 Deferred 给 P0-2） |
+| 1 | `parity-p0-1-migration-gate` | AutoMigrate/EnsureSchema 加 `APP_ENV` 守卫 + schema 版本校验 + 幂等补建迁移 | 无 | ☑ 已验收（Migrated，见 `docs/archive/acceptance/2026-11-04-parity-p0-1-migration-gate.md`） |
+| 2 | `parity-p0-7-secret-hardening` | 启动期密钥强度校验 + `check-secrets` 增强 + compose 默认值去除 | 无 | ☑ 已验收（Degraded，见 `docs/archive/acceptance/2026-11-03-parity-p0-7-secret-hardening.md`） |
+| 3 | `parity-p0-3-money-tx-atomic` | service 层 `WithTx` 最小入口 + 商城支付单事务 + 补偿不吞错 + 真库回滚测试 | 无（为 P0-2 提供事务入口） | ☑ 已验收（Migrated，见 `docs/archive/acceptance/2026-11-04-parity-p0-3-money-tx-atomic.md`；HTTP 下单-支付-取消冒烟 Deferred 给 P0-2） |
 | 4 | `parity-p0-2-payment-notify-ledger` | `wys_payment_records` + notify 路由（免 SessionAuth）+ 幂等核销 + 查单兜底 + 对账任务 | P0-3 | ☐ 待建 |
-| 5 | `parity-p0-4-remove-fake-review` | 短视频审核改为默认拒绝/人工放行；删除超时自动通过谓词 | 无 | ☑ 已验收（Degraded，见 `docs/acceptance-records/2026-11-03-parity-p0-4-remove-fake-review.md`） |
-| 6 | `parity-p0-5-fake-impl-inventory` | 假实现清单落盘 + status 五态登记 + 未接路径返回 501 + note | P0-4 | ☑ 已验收（Degraded，见 `docs/acceptance-records/2026-11-03-parity-p0-5-fake-impl-inventory.md`） |
-| 7 | `parity-p0-6-mq-dlx-retry` | 重试计数 + 上限 + DLX + Nack 不再无脑 requeue + confirm 或 outbox 兜底 | 无 | ☑ 已验收（Degraded，见 `docs/acceptance-records/2026-11-03-parity-p0-6-mq-dlx-retry.md`） |
+| 5 | `parity-p0-4-remove-fake-review` | 短视频审核改为默认拒绝/人工放行；删除超时自动通过谓词 | 无 | ☑ 已验收（Degraded，见 `docs/archive/acceptance/2026-11-03-parity-p0-4-remove-fake-review.md`） |
+| 6 | `parity-p0-5-fake-impl-inventory` | 假实现清单落盘 + status 五态登记 + 未接路径返回 501 + note | P0-4 | ☑ 已验收（Degraded，见 `docs/archive/acceptance/2026-11-03-parity-p0-5-fake-impl-inventory.md`） |
+| 7 | `parity-p0-6-mq-dlx-retry` | 重试计数 + 上限 + DLX + Nack 不再无脑 requeue + confirm 或 outbox 兜底 | 无 | ☑ 已验收（Degraded，见 `docs/archive/acceptance/2026-11-03-parity-p0-6-mq-dlx-retry.md`） |
 
 > 执行顺序另见 Program「执行顺序与并行建议」：1、2 可并行；3→4 串行；5→6 串行；7 独立。
 
@@ -38,7 +38,7 @@
 | P0-2 | `app/internal/payment/`、`app/internal/mall/`（委托 payment）、`model/entity/payment*.go`、`migrations/`、`cmd/worker` 对账任务 | 勿改 SessionAuth 语义（notify 路由是**公开**回调，必须验签而非靠鉴权） |
 | P0-3 | `app/internal/mall/service.go`、`app/internal/mall/repo_postgres.go`、`app/internal/{wallet,points}/`（事务传递）、新增 `app/internal/txdb/` | 勿动 P0-1 的启动流程 |
 | P0-4 | `app/internal/short_video/service.go`、`configs/*.yaml`（review 开关）、`short_video/handler.go` | 勿顺手做机审（那是 P2-2） |
-| P0-5 | 新增 `docs/placeholder-inventory.md` + 各 stub 所在文件**只改返回语义** | 勿实现被登记为 Deferred 的能力 |
+| P0-5 | 新增 `docs/reference/placeholder-inventory.md` + 各 stub 所在文件**只改返回语义** | 勿实现被登记为 Deferred 的能力 |
 | P0-6 | `core/queue/consumer.go`、`core/queue/client.go`、`core/queue/tasks.go`、`app/internal/delivery/worker/handler.go`、`configs/` | 勿换中间件、勿引入 Asynq（AGENTS.md 规范 9） |
 | P0-7 | `scripts/check-secrets.sh`、`common/config/config.go`、`docker/docker-compose.yml`、`.env.example`、`.env.lan.example` | 勿把任何真实密钥写进可提交文件 |
 
@@ -55,7 +55,7 @@
 4. 出一份 schema 对齐审计：把四套机制各自建过的表/列/索引 diff 到同一份，落成 `migrations/` 里**幂等**的补建文件（`CREATE TABLE IF NOT EXISTS` / `ADD COLUMN IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS`）。
 5. 补 `migrations/20260924100000_rongcloud_im` 缺失的 `.down.sql`。
 6. 在 compose 增加一次性 `migrate` 服务（`migrate up` 后退出），API `depends_on: condition: service_completed_successfully`；`make lan-up` 保持可用。
-7. 文档：`docs/local-auth-postgres.md` 或新增 `docs/migration-workflow.md` 写明「加表怎么走、加索引怎么走、本地逃生门 `make migrate-up`」。
+7. 文档：`docs/architecture/local-auth-postgres.md` 或新增 `docs/ops/migration-workflow.md` 写明「加表怎么走、加索引怎么走、本地逃生门 `make migrate-up`」。
 
 **验收标准（全部满足才 Accept）**
 - [x] `go build all` 通过；`go -C app build ./cmd/api` 与 `go -C app build ./cmd/worker` 均通过。
@@ -65,9 +65,9 @@
 - [x] 起 **两个** API 实例并发启动（不同端口），无 DDL 锁等待、无迁移竞态报错（这是 P2-7 的前置证据）。
 - [x] `migrations/` 每个 up 都有对应 down（除历史遗留，须在 acceptance-record 里点名）。
 - [x] `make check-secrets` 通过。
-- [x] `docs/acceptance-records/2026-11-<date>-parity-p0-1-migration-gate.md` 落盘，含 Context Card；未完成项标 `Deferred` + note。
+- [x] `docs/archive/acceptance/2026-11-<date>-parity-p0-1-migration-gate.md` 落盘，含 Context Card；未完成项标 `Deferred` + note。
 
-实机证据：[`docs/acceptance-records/2026-11-04-parity-p0-1-migration-gate.md`](../../docs/acceptance-records/2026-11-04-parity-p0-1-migration-gate.md)
+实机证据：[`docs/archive/acceptance/2026-11-04-parity-p0-1-migration-gate.md`](../../docs/archive/acceptance/2026-11-04-parity-p0-1-migration-gate.md)
 （G1–G9 九道门；G8 是补测出来的新漏洞 —— casbin `gorm-adapter` 会绕过闸门自建 `casbin_rule`，已用
 `schemaboot.HasTable` 挡住）。compose 全栈 `make lan-up` 端到端记 **Partial**，其余残留见记录末尾表。
 
@@ -80,8 +80,8 @@
 2. `docker-compose.yml:94`、`:146` 去掉 `${JWT_SECRET:-change-me-in-production}` 兜底，改为**必需变量**（`${JWT_SECRET:?...}`），缺失时 compose 直接失败。
 3. `common/config/config.go:335` 的硬编码兜底密钥删除；生产环境缺失即启动失败（与 P0-1 的退出策略一致）。
 4. 启动期加 `validateSecrets()`：`APP_ENV != local` 时校验 JWT secret 长度/字符集、DB 密码非默认、`SUPABASE_SERVICE_ROLE_KEY` 只允许来自 `.env.local`。
-5. `docs/project-detail.md` H11 结论更新（该风险由本文档记录，落地后应回写为「已缓解」）。
-6. `.env` 里现存弱默认值属**已入库**内容（AGENTS.md 记录 `.env` 是有意提交的），需在 `.env.example` 与 `docs/startup-guide.md` 明确「本地可弱、部署必改」，并在 README 检查项加一条。
+5. `docs/architecture/project-detail.md` H11 结论更新（该风险由本文档记录，落地后应回写为「已缓解」）。
+6. `.env` 里现存弱默认值属**已入库**内容（AGENTS.md 记录 `.env` 是有意提交的），需在 `.env.example` 与 `docs/ops/startup-guide.md` 明确「本地可弱、部署必改」，并在 README 检查项加一条。
 
 **验收标准**
 - [x] `JWT_SECRET` 未设置时 `make lan-up` 在 compose 层即失败并给出可读错误（不是起一个用默认密钥的服务）。
@@ -103,7 +103,7 @@
       实测 dev 实例 `:8083`：`/health` 200、`otp/verify` `code=0` + token 291 字符；启动日志出现 `密钥体检 …` Warn。
       注：`POST /api/v1/user/login`（邮箱密码）在本机会 502，因 `.env` 未配 `AUTH_PROVIDER` 时走 Supabase 云且本网络不可达——与本片无关，用 `AUTH_PROVIDER=local` 的 OTP 链路做的回归。
 - [x] 未把任何真实密钥写入可提交文件；acceptance-record 落盘。
-      负样例只写在 `/tmp`；→ [`docs/acceptance-records/2026-11-03-parity-p0-7-secret-hardening.md`](../../docs/acceptance-records/2026-11-03-parity-p0-7-secret-hardening.md)（status=**Degraded**：残留 `Makefile` 的 `postgres:postgres`、prod 全链路只验到 config 放行、`.env` 弱值按 Brief 保留）
+      负样例只写在 `/tmp`；→ [`docs/archive/acceptance/2026-11-03-parity-p0-7-secret-hardening.md`](../../docs/archive/acceptance/2026-11-03-parity-p0-7-secret-hardening.md)（status=**Degraded**：残留 `Makefile` 的 `postgres:postgres`、prod 全链路只验到 config 放行、`.env` 弱值按 Brief 保留）
 
 ### P0-3 `parity-p0-3-money-tx-atomic`
 
@@ -128,11 +128,11 @@
       （测试自身丢弃返回值）；membership 两处当时在包外未动，已由 follow-up 清零。
       **限定范围**：`app/internal/{mall,wallet,points}/` 已 0 命中；`app/internal/membership/service.go:228`、`:233` 仍有同款吞错补偿，属 P0-3 白名单外，另立 Task #12 跟进。
 - [x] 事务内**无**外部 HTTP/ES/MQ 调用（人工核对 + 在 record 里列出事务边界）。
-      边界清单见 [`docs/acceptance-records/2026-11-04-parity-p0-3-money-tx-atomic.md`](../../docs/acceptance-records/2026-11-04-parity-p0-3-money-tx-atomic.md)：锁订单行 → 扣积分 → 扣钱包 → 改单 → 写流水，全部为同库 SQL。
+      边界清单见 [`docs/archive/acceptance/2026-11-04-parity-p0-3-money-tx-atomic.md`](../../docs/archive/acceptance/2026-11-04-parity-p0-3-money-tx-atomic.md)：锁订单行 → 扣积分 → 扣钱包 → 改单 → 写流水，全部为同库 SQL。
 - [ ] `/health` 200，商城下单-支付-取消冒烟通过（`scripts/` 或手工 curl，写入 record）。
       `/health` 200 已在新二进制 + scratch 库上实测；**下单-支付-取消 HTTP 冒烟未跑**（需业务库 seed 商品与登录态，且会把真实 DDL 打到 dev 库）→ 与 P0-2 渠道支付改造一并做，登记为 Deferred。
 - [x] acceptance-record 落盘；若取消退款分支未完全改造 → `Degraded` + note。
-      → [`docs/acceptance-records/2026-11-04-parity-p0-3-money-tx-atomic.md`](../../docs/acceptance-records/2026-11-04-parity-p0-3-money-tx-atomic.md)（status=**Migrated**：取消退款分支已进同一事务且错误必返回，新增 `ErrRefundUnavailable`；残留只有 membership 与上述 HTTP 冒烟）
+      → [`docs/archive/acceptance/2026-11-04-parity-p0-3-money-tx-atomic.md`](../../docs/archive/acceptance/2026-11-04-parity-p0-3-money-tx-atomic.md)（status=**Migrated**：取消退款分支已进同一事务且错误必返回，新增 `ErrRefundUnavailable`；残留只有 membership 与上述 HTTP 冒烟）
 
 ### P0-2 `parity-p0-2-payment-notify-ledger`
 
@@ -173,7 +173,7 @@
 2. 审核默认策略改二选一：`review.mode = reject_until_manual`（默认，需人工放行）或 `review.mode = auto_allow_local_only`（仅 `APP_ENV=local` 生效，供演示）。
 3. 入库不再自动 `reviewing → approved`（`:160` 保留置 `reviewing`）；放行只走人工接口（最小实现：`POST /api/v1/short-videos/{id}/review` 带角色校验，或先用 `cmd/` 手工命令）。
 4. Feed/列表查询侧：未通过审核的内容对**非作者**不可见（现在是否泄漏需先查 `short_video/repo_postgres.go` 的可见性过滤）。
-5. 在 `docs/placeholder-inventory.md`（P0-5）登记为「已从 Placeholder 改为显式未实现」。
+5. 在 `docs/reference/placeholder-inventory.md`（P0-5）登记为「已从 Placeholder 改为显式未实现」。
 
 **验收标准**
 - [x] 代码中不存在「按时间自动置 approved」的路径（`git grep reviewDelay` 证据）。
@@ -186,21 +186,21 @@
 ### P0-5 `parity-p0-5-fake-impl-inventory`
 
 **任务**
-1. 新建 `docs/placeholder-inventory.md`，按 `.harness/rules/status-enums.md` 五态登记每一条：`Migrated/Degraded/Placeholder/Deferred/Removed` + note。
+1. 新建 `docs/reference/placeholder-inventory.md`，按 `.harness/rules/status-enums.md` 五态登记每一条：`Migrated/Degraded/Placeholder/Deferred/Removed` + note。
 2. 首批必录（均来自差距文档，逐条给 owner 与解除条件）：华为 IAP 回调 stub（`membership/handler.go:152-155`）、SMS stub（`worker/handler.go:169-177`）、手机 OTP 发送空实现 + dev 固定码（`phone_otp_usecase.go:31-42`）、mock 图/视频 URL（`short_video/service.go:32-39`、`community/service.go:30-37`）、LLM mock provider 与无 key 回退（`repository/llm/mock_stream_provider.go`、`main.go:608-616`）、客服 Agent 不调 LLM（`cs_agent_usecase.go:98,153`）、analytics 演示种子（`analytics_usecase.go:37-49`）、各域 seed（`community/repo_postgres.go:371-434`、`short_video/repo_seed.go`、`mall/repo_seed.go`）、占位邮箱 `wx_/hw_` 域名（`local_auth_usecase.go:252,326`）、JPush 占位分支。
 3. 语义修正（代码动作，很小）：**未真实实现却返回成功**的分支，改为返回 `501 Not Implemented` 或业务码「未开通」，并在响应中说明；`Degraded` 类保留成功返回但加 note + 指标计数。
 4. dev 固定 OTP/seed 加 `APP_ENV=local|dev` 守卫，生产环境不可用（与 P0-7 启动校验同一入口）。
 5. 挂一条 CI/脚本可检项（可选，若成本高分 Deferred）：扫描 `TODO|FIXME|mock|stub` 输出到清单，防新增未登记项。
 
 **验收标准**
-- [x] `docs/placeholder-inventory.md` 覆盖上述 10+ 条（实得 17 条 + 4 条指向其它 Slice），每条有：文件:行、status、note、影响面、解除条件、对应 Slice。
+- [x] `docs/reference/placeholder-inventory.md` 覆盖上述 10+ 条（实得 17 条 + 4 条指向其它 Slice），每条有：文件:行、status、note、影响面、解除条件、对应 Slice。
 - [x] 清单与代码一致：抽查 3 条（华为回调 501、SMS Warn+ACK、OTP dev/prod 行为）与登记 status 相符。
 - [x] 正式环境（实测 `APP_ENV=prod`）下：OTP 固定码 `123456` 不可登录（400/10001）；10 处 seed 全部跳过；mock 媒体不被填充而是 400。
       ⚠️ 字面上的 `APP_ENV=production` 目前**起不来**：`config.Load` 要求 `configs/config.production.yaml`，仓库只有 `config.prod.yaml`（已登记为坑，归 P0-7/P0-1 收口）。
 - [x] 未实现的回调不再返回成功语义：dev/prod 双实例 curl → `501` + 业务码 `10005`。
 - [x] LLM 无 key：启动 `Warn(未配置 LLM …status=degraded)`，SSE 仍可用但 `degraded_path_total{name="llm_mock"}` 计数可见（客服模板同口径）。
 - [x] Program checklist 与本清单交叉核对一次（清单末节），未发现新增未登记项。
-- [x] acceptance-record 落盘：`docs/acceptance-records/2026-11-03-parity-p0-5-fake-impl-inventory.md`（status=Degraded + note）。
+- [x] acceptance-record 落盘：`docs/archive/acceptance/2026-11-03-parity-p0-5-fake-impl-inventory.md`（status=Degraded + note）。
 
 ### P0-6 `parity-p0-6-mq-dlx-retry`
 
@@ -237,4 +237,4 @@
       ✗ 复核结论：`realtime:push_notify` **不满足**（at-least-once，重试多推一帧 WS）；broadcast 靠 SetNX 满足、sms 无副作用、jpush 是 upsert。
       服务端 `task_id` 去重属改投递语义（Brief「不改任务类型语义与载荷结构」）→ 登记为待办 1。
 - [x] acceptance-record 落盘；若 DLQ 仅声明未接告警 → `Degraded` + note。
-      → [`docs/acceptance-records/2026-11-03-parity-p0-6-mq-dlx-retry.md`](../../docs/acceptance-records/2026-11-03-parity-p0-6-mq-dlx-retry.md)（status=**Degraded**：compose 闸门未跑、超时缺实机证据、push 去重 Deferred；白名单偏差 2 处已点名）
+      → [`docs/archive/acceptance/2026-11-03-parity-p0-6-mq-dlx-retry.md`](../../docs/archive/acceptance/2026-11-03-parity-p0-6-mq-dlx-retry.md)（status=**Degraded**：compose 闸门未跑、超时缺实机证据、push 去重 Deferred；白名单偏差 2 处已点名）

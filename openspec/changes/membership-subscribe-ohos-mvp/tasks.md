@@ -17,7 +17,7 @@
 - [x] 3.2 `POST /api/v1/membership/huawei/verify`: JWS/subscription query, upsert entitlement, ack delivery
 - [x] 3.3 Reject forged/mismatched productId; idempotent verify
 - [x] 3.4 (Optional if timebox) `POST /api/v1/membership/huawei/notifications` stub + doc
-- [x] 3.5 Short API doc `docs/membership-subscribe-api.md` + acceptance notes path
+- [x] 3.5 Short API doc `docs/domains/membership-subscribe-api.md` + acceptance notes path
 
 ## 4. Flutter — membership page (keep dual tabs)
 
@@ -31,4 +31,4 @@
 
 - [ ] 5.1 AGC: create six auto-renew products + sandbox tester; map productIds in Go config
 - [ ] 5.2 E2E: balance buyout; wechat or alipay buyout (dev); Huawei subscribe + kill/reopen restore
-- [x] 5.3 Write acceptance record under `docs/acceptance-records/`
+- [x] 5.3 Write acceptance record under `docs/archive/acceptance/`

@@ -141,9 +141,9 @@ func (s *ESVectorStore) SearchKNN(ctx context.Context, vec []float64, topK int) 
 			Hits []struct {
 				Score  float64 `json:"_score"`
 				Source struct {
-					SourceFile string  `json:"source_file"`
-					Title      string  `json:"title"`
-					Content    string  `json:"content"`
+					SourceFile string `json:"source_file"`
+					Title      string `json:"title"`
+					Content    string `json:"content"`
 				} `json:"_source"`
 			} `json:"hits"`
 		} `json:"hits"`

@@ -15,13 +15,13 @@
   - [ ] `ConfirmBuyout` 的「必须有已核销流水」（`payment.SettledRecord`，`settle.go:36-43`）在 h8 之后仍成立，且不发第二次权益 —— 对照测试
   - [ ] 事务边界不破：`SettleChannelPaid` 必须在 payment 传入的 ctx 事务里写（`.harness/rules` + `settle.go:1-6` 的「核销与发货同事务」约定），体内零外部 HTTP/ES/MQ
   - [ ] `go -C app test ./internal/{payment,membership}/ -count=1` 绿 + integration 用例绿 + `go build all` 绿
-  - [ ] 更新 `docs/placeholder-inventory.md` 第 18 条（`membership_order` 没有业务核销器）与 `docs/acceptance-records/2026-11-04-parity-p0-2-payment-notify-ledger.md` §七 F2 状态
+  - [ ] 更新 `docs/reference/placeholder-inventory.md` 第 18 条（`membership_order` 没有业务核销器）与 `docs/archive/acceptance/2026-11-04-parity-p0-2-payment-notify-ledger.md` §七 F2 状态
 - 文件白名单:
   - `app/internal/membership/service.go`
   - `app/internal/membership/{settle.go,repository.go,repo_postgres.go}`（按需）
   - `app/internal/membership/*_test.go`
-  - `docs/placeholder-inventory.md`（追加/就地更新对应条目）
-  - `docs/acceptance-records/2026-11-05-harden-h8-membership-settler.md`
+  - `docs/reference/placeholder-inventory.md`（追加/就地更新对应条目）
+  - `docs/archive/acceptance/2026-11-05-harden-h8-membership-settler.md`
   - `plans/slices/harden-h8-membership-settler.md`（仅 Context Card）
 - 文件黑名单:
   - `app/cmd/api/main.go`（本 Slice 不需要；若发现「确实需要」，停下问人）
@@ -33,10 +33,10 @@
   - `GOPROXY=https://goproxy.cn,direct go -C app test -tags=integration ./internal/membership/ -run 'Settle|Buyout' -count=1`
   - `go build all`
   - 人工冒烟（8081 + worker）：造一条 `membership_order` pending 流水 → 模拟回调 → 查 `wys_membership_entitlement` 是否出现，且重复回调不叠加
-- 证据: `docs/acceptance-records/2026-11-05-harden-h8-membership-settler.md`
+- 证据: `docs/archive/acceptance/2026-11-05-harden-h8-membership-settler.md`
 
 ## Context Card — harden-h8-membership-settler
-- 已完成: `membership.Service` 实现 `payment.Settler`（`SettleChannelPaid`）；`NewService` 内自注册 `PaymentRefMembershipOrder`（零 main.go 改动）；`var _ payment.Settler` 编译期断言；幂等 + 双链并发真库用例（`p08_it`）；单测 3 条 + integration 4 条全绿；`go build all`(go1.26.4)/vet 通过；文档（清单条目 18 / parity §七 F2 / 本片验收记录）已更新。证据：`docs/acceptance-records/2026-11-05-harden-h8-membership-settler.md`
+- 已完成: `membership.Service` 实现 `payment.Settler`（`SettleChannelPaid`）；`NewService` 内自注册 `PaymentRefMembershipOrder`（零 main.go 改动）；`var _ payment.Settler` 编译期断言；幂等 + 双链并发真库用例（`p08_it`）；单测 3 条 + integration 4 条全绿；`go build all`(go1.26.4)/vet 通过；文档（清单条目 18 / parity §七 F2 / 本片验收记录）已更新。证据：`docs/archive/acceptance/2026-11-05-harden-h8-membership-settler.md`
 - 未做/Deferred: 8081+worker 人工端到端冒烟（Partial Deferred，沿上一轮人证口径）；F7 核销后通知；Flutter。
 - 关键文件: `app/internal/membership/service.go`（`NewService` 自注册 / `SettleChannelPaid`）；`app/internal/membership/service_test.go`；`app/internal/membership/settle_integration_test.go`（新）；`app/internal/payment/settle.go:103-116`（兜底分支保留）。
 - harness: post ok? 是 —— 单测 + integration（含 `-count=10` 并发）+ `go build all`(1.26.4) + vet 全绿；HEAD `e288553` / worktree `harden-h8` 自证通过；未 commit/push、未改 go.mod/go.sum、业务库只读。

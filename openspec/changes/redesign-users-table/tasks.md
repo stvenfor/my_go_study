@@ -25,4 +25,4 @@
 ## 5. Check
 
 - [x] 5.1 Go tests cover register ignoring client `user_id`, profile patch not changing `status`, fifth-failure lock, expired lock login, deactivate, and mismatched `user_id`
-- [x] 5.2 Note the column set and smoke path in `docs/local-auth-postgres.md`: register → login → lock → profile patch → deactivate → re-register same email
+- [x] 5.2 Note the column set and smoke path in `docs/architecture/local-auth-postgres.md`: register → login → lock → profile patch → deactivate → re-register same email

@@ -2,7 +2,7 @@
 
 ## Slice Brief
 - SOURCE_MODULE: 全仓「返回成功但没做事」的代码路径
-- TARGET_MODULE: `docs/placeholder-inventory.md`（五态登记）+ 未接路径改显式 501/未开通
+- TARGET_MODULE: `docs/reference/placeholder-inventory.md`（五态登记）+ 未接路径改显式 501/未开通
 - Source entry（首批必录，均已在差距文档核实）:
   - `membership/handler.go:152-155`（华为 IAP 回调直接 `accepted:true`）
   - `delivery/worker/handler.go:169-177`（SMS 任务只打日志）
@@ -16,7 +16,7 @@
   - JPush 占位分支（见 `project-detail.md` §10.4）
 - Target entry: 清单 + 语义修正 + `APP_ENV` 守卫
 - 本轮 ONLY:
-  - 建 `docs/placeholder-inventory.md`，每条含：文件:行、status（`Migrated/Degraded/Placeholder/Deferred/Removed`）、note、影响面、解除条件、对应 Slice
+  - 建 `docs/reference/placeholder-inventory.md`，每条含：文件:行、status（`Migrated/Degraded/Placeholder/Deferred/Removed`）、note、影响面、解除条件、对应 Slice
   - **未真实实现却返回成功**的分支 → 改 `501 Not Implemented` / 业务码「未开通」并说明
   - dev 固定 OTP、seed 自动执行、mock 媒体填充 → 加 `APP_ENV=local|dev` 守卫（复用 P0-7 的启动校验入口）
   - `Degraded` 类保留可用，但必须有 note + 日志 + 指标计数可见
@@ -26,7 +26,7 @@
   - 不做扫描自动化门禁（可选，成本高则 Deferred）
 - 验收: 见 Epic §P0-5 全部 7 条；硬门槛：①`APP_ENV=production` 下固定码 `123456` **不能登录** ②华为回调不再返回成功语义 ③清单与代码抽查 3 条一致
 - 文件白名单:
-  - docs/placeholder-inventory.md
+  - docs/reference/placeholder-inventory.md
   - app/internal/membership/handler.go
   - app/internal/delivery/worker/handler.go
   - app/internal/usecase/phone_otp_usecase.go
@@ -49,11 +49,11 @@
   - `APP_ENV=production make run` → 用固定码调 `POST /api/v1/user/phone/otp/verify` 应失败
   - curl 华为回调 stub 路由 → 501/未开通
   - `make run`（local）→ 固定码仍可登录（不阻断联调）
-- 证据: docs/acceptance-records/2026-11-<date>-parity-p0-5-fake-impl-inventory.md
+- 证据: docs/archive/acceptance/2026-11-<date>-parity-p0-5-fake-impl-inventory.md
 
 ## Context Card — parity-p0-5-fake-impl-inventory
 - 已完成:
-  - `docs/placeholder-inventory.md` 落盘：17 条（华为回调 / SMS / OTP send / dev 固定码 / 短视频+社区 mock 媒体 /
+  - `docs/reference/placeholder-inventory.md` 落盘：17 条（华为回调 / SMS / OTP send / dev 固定码 / 短视频+社区 mock 媒体 /
     LLM mock 回退 / 客服模板 / analytics 种子 / 10 处启动 seed / 占位邮箱 / JPush skip / ConfirmBuyout /
     P0-4 已删的假审核 / 机审 / 无调用方的 EnqueueSendSMS / 扫描门禁）+ 4 条指向其它 Slice
   - 语义修正：华为回调 200`accepted:true` → **501 + 业务码 10005**（新增 `CodeNotImplemented`）
@@ -69,7 +69,7 @@
   - `ConfirmBuyout` 不验支付、`EnqueueSendSMS` 无调用方 → 只登记，实现归 P0-2 / 短信 Slice
   - 未实现任何被登记为 Deferred/Placeholder 的能力（按 Brief「不做」）
 - 关键文件:
-  - `docs/placeholder-inventory.md`、`docs/acceptance-records/2026-11-03-parity-p0-5-fake-impl-inventory.md`
+  - `docs/reference/placeholder-inventory.md`、`docs/archive/acceptance/2026-11-03-parity-p0-5-fake-impl-inventory.md`
   - `app/cmd/api/main.go`（`seedIfLab` / `labSeeds` / SSE 回退日志 / 两个 NewService 传 appEnv）
   - `app/internal/{short_video,community}/service.go`（`demoMedia` 守卫）、`app/internal/membership/handler.go`
   - `app/internal/delivery/http/dto/response/common.go`（`CodeNotImplemented=10005`）

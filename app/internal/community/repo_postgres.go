@@ -407,7 +407,7 @@ func (r *PostgresRepository) EnsureSeed(ctx context.Context) error {
 		posts := []entity.WysPost{
 			{
 				ID: seedPostID(1), UserID: user.UserID, Content: "社区种子：欢迎来到盘友圈", MediaType: entity.MediaImage,
-				ImageURLs:    jsonImages(randImages("c-seed1", 3)),
+				ImageURLs:     jsonImages(randImages("c-seed1", 3)),
 				VideoCoverURL: nil, Source: "来自 iPhone",
 			},
 			{
@@ -573,9 +573,9 @@ func (r *PostgresRepository) backfillSeedMedia(ctx context.Context) error {
 			continue // 15% 继续保持纯文本
 		}
 		updates := map[string]interface{}{
-			"media_type":  mt,
-			"image_urls":  imgs,
-			"updated_at":  time.Now(),
+			"media_type": mt,
+			"image_urls": imgs,
+			"updated_at": time.Now(),
 		}
 		if mt == entity.MediaVideo {
 			updates["video_url"] = vURL

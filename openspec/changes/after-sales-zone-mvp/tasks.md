@@ -7,7 +7,7 @@
 
 - [x] 2.1 Usecase：成员写/店内读、客户只读分支、创建校验（kind、客户身份、appointment 同店 pending）；usecase 测试锁住「带 appointment 建档 → done」与「客户不可建」
 - [x] 2.2 Controller + Router：`GET/POST /api/v1/after-sales/records`、`GET .../records/:id`、`GET .../pending-appointments`；SessionAuth；DI 进 `main.go`
-- [x] 2.3 文档：`docs/after-sales-zone-api.md`；`CONTEXT.md` 补「售后专区」术语（与售后预约区分）
+- [x] 2.3 文档：`docs/domains/after-sales-zone-api.md`；`CONTEXT.md` 补「售后专区」术语（与售后预约区分）
 
 ## 3. Flutter — 入口与 API（`my_ai_project`）
 

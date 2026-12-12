@@ -136,7 +136,7 @@ func (u *Service) Create(ctx context.Context, userID string, in CreateShortVideo
 	id := uuid.New()
 	// 对象存储未接入：正式环境不再用内置样例 URL 冒充已上传的视频/封面。
 	if !u.demoMedia && (blankMediaURL(in.VideoURL) || blankMediaURL(in.CoverURL)) {
-		return nil, fmt.Errorf("%w: 缺少 video_url / cover_url，上传通道未接入（见 docs/placeholder-inventory.md）", ErrInvalid)
+		return nil, fmt.Errorf("%w: 缺少 video_url / cover_url，上传通道未接入（见 docs/reference/placeholder-inventory.md）", ErrInvalid)
 	}
 	videoURL, coverURL := pickDefaultMedia(id, in.VideoURL, in.CoverURL)
 	duration := defaultShortDuration

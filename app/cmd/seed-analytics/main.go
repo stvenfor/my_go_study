@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"os"
 
+	"app/internal/analytics"
 	"app/internal/repository/postgres"
-	"app/internal/usecase"
 	"common/config"
 	"core/database"
 )
@@ -35,7 +35,7 @@ func main() {
 	}
 	defer sqlDB.Close()
 
-	uc := usecase.NewAnalyticsUsecase(postgres.NewAnalyticsRepository(db))
+	uc := analytics.NewAnalyticsUsecase(postgres.NewAnalyticsRepository(db))
 	repo := postgres.NewAnalyticsRepository(db)
 	if err := repo.DeleteBySourceSystem(context.Background(), "seed"); err != nil {
 		fatalf("清空旧 seed: %v", err)

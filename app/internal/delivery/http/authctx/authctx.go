@@ -1,7 +1,7 @@
 // Package authctx 会话身份在 gin.Context 上的读写助手（叶子包）。
 //
 // 为什么单独成包：middleware 必须依赖 usecase（LocalSessionAuth /
-// SupabaseSessionAuth 要调 *usecase.DeviceSessionUsecase），而各域
+// SupabaseSessionAuth 要调 *auth.DeviceSessionUsecase），而各域
 // （access / home / points / wallet …）的 handler 也要取身份。若域直接
 // import middleware，就会形成
 //

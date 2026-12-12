@@ -25,6 +25,12 @@ func NewRouter(svc *Service, sessionAuth, accountGate gin.HandlerFunc) *Router {
 	}
 }
 
+// BulkheadLimits 实现 shared.Bulkhead：商城下单/支付/退款都要开事务、跨服务调
+// catalog/order，并发打满时表现为整体延迟抬升，单实例在途限在 64。
+func (r *Router) BulkheadLimits() map[string]int {
+	return map[string]int{"/api/v1/mall": 64}
+}
+
 // Register 挂载 /api/v1/mall。
 //
 // 切片前由 router.Setup 里的 `opts.Config.Auth.IsLocalProvider()` 门控（仅本地

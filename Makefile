@@ -197,7 +197,7 @@ LAN_CLIENTS ?=
 sync-lan-ip:
 	LAN_CLIENTS="$(LAN_CLIENTS)" ./scripts/sync-lan-ip.sh
 
-# 本机局域网后端（真机联调）：需 .env.lan，见 docs/dual-end-lan-startup.md
+# 本机局域网后端（真机联调）：需 .env.lan，见 docs/ops/dual-end-lan-startup.md
 # Compose（需 Docker Desktop）；改 Go 代码后需重新 make lan-up（会 --build）
 # lan-up / lan-run 会先 sync-lan-ip（范围见 scripts/lan-ip.clients 的注释开关）
 # 临时加客户端: make lan-up LAN_CLIENTS=my_kmp_project[,my_rn_project] 或 LAN_CLIENTS=all
@@ -288,4 +288,4 @@ check-secrets:
 # lark-cli 不在 PATH 时：make feishu-push-auth LARK_CLI=/abs/path/to/lark-cli
 feishu-push-auth:
 	$(LARK_CLI) docs +update --doc $(FEISHU_AUTH_DOC) --command overwrite \
-		--content @docs/feishu/auth-session-sequence.xml --as user
+		--content @docs/architecture/diagrams/auth-session-sequence.xml --as user

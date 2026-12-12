@@ -1,12 +1,12 @@
 # Program Plan — 2026-11-03 对标小红书级后端补齐（xhs-parity）
 
-> 输入：[`docs/xhs-benchmark-gap-analysis.md`](../docs/xhs-benchmark-gap-analysis.md)（差距与分级）
-> 现状事实：[`docs/project-detail.md`](../docs/project-detail.md)（146 路由 / 55 实体 / 68 环境变量）
+> 输入：[`docs/archive/analysis/xhs-benchmark-gap-analysis.md`](../docs/archive/analysis/xhs-benchmark-gap-analysis.md)（差距与分级）
+> 现状事实：[`docs/architecture/project-detail.md`](../docs/architecture/project-detail.md)（146 路由 / 55 实体 / 68 环境变量）
 > 编排合同：[`.harness/rules/`](../.harness/rules/)（slice-contract · status-enums · no-silent-accept · dual-truth · module-boundary · auth-token-hygiene）
-> **状态：Brief 已批并执行完 M1（P0 全 7 片，验收记录见 `docs/acceptance-records/2026-11-0{3,4}-parity-p0-*.md`）；M2/M3 未开工。**
+> **状态：Brief 已批并执行完 M1（P0 全 7 片，验收记录见 `docs/archive/acceptance/2026-11-0{3,4}-parity-p0-*.md`）；M2/M3 未开工。**
 > M1 残留 7 条（F1 Flutter 渠道支付契约、F2 membership 核销器、F3 对账单向、F4 IAP、F5 unifiedorder 响应验签、F6 真实 T+1 未实弹、F7 核销后不通知）逐条登记在
-> [`parity-p0-2` 验收记录](../docs/acceptance-records/2026-11-04-parity-p0-2-payment-notify-ledger.md) §七 与 [`docs/placeholder-inventory.md`](../docs/placeholder-inventory.md)；
-> 原第 8 条「membership 吞错补偿」已由 [`membership-money-tx-followup`](../docs/acceptance-records/2026-11-04-membership-money-tx-followup.md) 解除。
+> [`parity-p0-2` 验收记录](../docs/archive/acceptance/2026-11-04-parity-p0-2-payment-notify-ledger.md) §七 与 [`docs/reference/placeholder-inventory.md`](../docs/reference/placeholder-inventory.md)；
+> 原第 8 条「membership 吞错补偿」已由 [`membership-money-tx-followup`](../docs/archive/acceptance/2026-11-04-membership-money-tx-followup.md) 解除。
 
 ## Milestone
 
@@ -26,7 +26,7 @@
 | P0 Slice（7 个）已落盘 | ☑ | `plans/slices/parity-p0-{1..7}-*.md`（含 ONLY/不做/验收/白名单/黑名单/验证命令） |
 | P1 Slice（8 个） | ☐ | 任务与验收已写在 Epic §各 Slice；Brief 文件执行前由 planner 生成 |
 | P2 Slice（10 个） | ☐ | 同上 |
-| Q1–Q8 待确认 | ☐ | 见 `docs/xhs-benchmark-gap-analysis.md` §9，**Q1/Q4 决定 M3/M4 是否成立** |
+| Q1–Q8 待确认 | ☐ | 见 `docs/archive/analysis/xhs-benchmark-gap-analysis.md` §9，**Q1/Q4 决定 M3/M4 是否成立** |
 
 ## CONTEXT 术语（草案，含 Avoid）
 

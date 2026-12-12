@@ -2,7 +2,7 @@
 
 > Program: [`plans/2026-11-05-backend-hardening-program.md`](../2026-11-05-backend-hardening-program.md)
 > 差距来源: 2026-11-04 问题盘点（Program §背景，9 条全部带 file:line）
-> Acceptance 口径: 只认 `AGENTS.md` + 本 Epic/各 Slice Brief + `docs/acceptance-records/`（`.harness/rules/dual-truth.md`）
+> Acceptance 口径: 只认 `AGENTS.md` + 本 Epic/各 Slice Brief + `docs/archive/acceptance/`（`.harness/rules/dual-truth.md`）
 > **状态：待人批 Brief。**（原「批前禁止 commit」前置已失效：人于 2026-11-05 提交 `3f0963e`，把代码包 + `plans/` + `docs/` 一并入库，HEAD `go build all` 实测通过。）
 
 ## 差距表
@@ -47,7 +47,7 @@
 | H6b | `app/internal/transaction/`、`model/entity/transaction.go`、`migrations/` | 勿动 `repo_supabase.go`/`repo_es.go`/DTO；勿删旧列；勿碰其它金额域 |
 | H7 | `configs/`、`docker/docker-compose*.yml`、`router/router.go`（仅 `/metrics` 段）、`common/config/config.go`（仅环境名解析） | 勿顺手做鉴权重构 |
 | H8 | `app/internal/membership/**`（含 `NewService` 内自注册） | **零 `cmd/api/main.go` 改动**；勿改 `payment` notify 验签逻辑 |
-| 全部 | `docs/placeholder-inventory.md` | **追加式**登记，勿整文件重写 |
+| 全部 | `docs/reference/placeholder-inventory.md` | **追加式**登记，勿整文件重写 |
 
 ## 决策门（需人批，编排不得自决）
 

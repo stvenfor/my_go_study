@@ -8,7 +8,7 @@
 - 新增买家订单列表 API：`GET /api/v1/mall/orders`（分页 + 可选状态筛选），仅返回当前登录买家的订单
 - 详情继续用既有 `GET /api/v1/mall/orders/:order_id`；待支付订单在详情/列表可走既有 pay/cancel
 - Flutter：接通「我的」→「我的订单」入口；订单列表页（状态 Tab）与订单详情页，对齐现有 `MallTheme` / Mine 视觉
-- 文档补充列表契约（`docs/local-auth-postgres.md` 或短 API 说明）
+- 文档补充列表契约（`docs/architecture/local-auth-postgres.md` 或短 API 说明）
 
 ## Capabilities
 

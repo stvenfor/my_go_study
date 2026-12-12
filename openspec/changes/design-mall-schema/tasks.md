@@ -18,5 +18,5 @@
 
 ## 4. Verify
 
-- [x] 4.1 Note mall tables and mock pay in `docs/local-auth-postgres.md`
+- [x] 4.1 Note mall tables and mock pay in `docs/architecture/local-auth-postgres.md`
 - [x] 4.2 Unit/integration checks: physical without address fails; virtual-only ok; pay any channel writes success; repeat pay no double stock; bad channel rejected; mismatched user_id stores nothing

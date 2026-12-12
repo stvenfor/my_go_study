@@ -1,6 +1,6 @@
 ## Context
 
-See `proposal.md` — Why. Publish UI today toggles `media_type` via chips without opening gallery/camera (`my_ai_project` community `PublishPage` / `PublishViewModel`). Go create-post already fills default image/video URLs when `media_type` is set and local URLs are empty (`docs/community-posts-api.md`). Root Flutter app and `module_utils` already depend on `image_picker`.
+See `proposal.md` — Why. Publish UI today toggles `media_type` via chips without opening gallery/camera (`my_ai_project` community `PublishPage` / `PublishViewModel`). Go create-post already fills default image/video URLs when `media_type` is set and local URLs are empty (`docs/domains/community-posts-api.md`). Root Flutter app and `module_utils` already depend on `image_picker`.
 
 Constraints: OpenSpec root is `my_go_study`; UI work lands in sibling `my_ai_project`. No BFF upload API in this change.
 

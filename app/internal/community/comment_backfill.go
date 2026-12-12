@@ -7,25 +7,25 @@
 // 点赞，禁止映射）。
 //
 // APPLY 同步安全（一次性镜像的正确性前提，连续镜像未实现）：
-//   1. 等待有界：事务内先 SET LOCAL lock_timeout——围栏/锁等待有确定上限（超时 55P03、
-//      整体回滚可重试）；ctx 取消经 pgx 在锁等待中同样生效；
-//   2. advisory 锁 pg_advisory_xact_lock(WYCB) 先取——回填 apply/dry-run 与后续 cutover
-//      阶段写共用同一把锁，stage 变更串行；
-//   3. 维护围栏同一事务内按固定顺序逐条取：legacy 表 SHARE → subjects EXCLUSIVE →
-//      comments EXCLUSIVE。EXCLUSIVE 与 ROW SHARE（SELECT FOR UPDATE 的表锁）冲突，
-//      是唯一能把「先拿 subject 行锁再写」的 canonical 写者挡在入口的非 ACCESS EXCLUSIVE
-//      模式；普通 SELECT（ACCESS SHARE）不受影响。写者一旦被挡在 subjects 门上就不可能
-//      持有任何 subjects/comments 行锁或 ROW EXCLUSIVE，回填随后的行操作无环可成。
-//      旧实现（单语句三表 SHARE）有真实死锁：写者 FOR UPDATE subject 行（ROW SHARE 与
-//      SHARE 兼容）→ 回填取得三表 SHARE → 回填 upsert 等写者行锁、写者 INSERT 等
-//      comments SHARE → 40P01。SHARE ROW EXCLUSIVE 仍兼容 ROW SHARE，不可替代；
-//      可用性代价：apply 期间三张表的写者全部排队，当前小库是亚秒级维护窗口，
-//      大库/零停机需求必须改走镜像方案（未实现，见 runbook）；
-//   4. 独立源计数（SQL count，非枚举累加）+ 目的端 JOIN 校验（subject 关联 + 不可变字段
-//      content/author/created_at/nickname 逐行比对；status/deleted_at 是合法 canonical 变化，
-//      不参与校验）——对账不是「枚举累加自己」，任何漏行/冲突都拒绝而不是计入；
-//   5. 同 UUID 但 subject/内容/作者/时间不匹配 = 归属冲突 → 拒绝并整体回滚（可执行报告）；
-//   6. dry-run 用 REPEATABLE READ READ ONLY 一致快照，零写入、不取表锁；报告全部是预测。
+//  1. 等待有界：事务内先 SET LOCAL lock_timeout——围栏/锁等待有确定上限（超时 55P03、
+//     整体回滚可重试）；ctx 取消经 pgx 在锁等待中同样生效；
+//  2. advisory 锁 pg_advisory_xact_lock(WYCB) 先取——回填 apply/dry-run 与后续 cutover
+//     阶段写共用同一把锁，stage 变更串行；
+//  3. 维护围栏同一事务内按固定顺序逐条取：legacy 表 SHARE → subjects EXCLUSIVE →
+//     comments EXCLUSIVE。EXCLUSIVE 与 ROW SHARE（SELECT FOR UPDATE 的表锁）冲突，
+//     是唯一能把「先拿 subject 行锁再写」的 canonical 写者挡在入口的非 ACCESS EXCLUSIVE
+//     模式；普通 SELECT（ACCESS SHARE）不受影响。写者一旦被挡在 subjects 门上就不可能
+//     持有任何 subjects/comments 行锁或 ROW EXCLUSIVE，回填随后的行操作无环可成。
+//     旧实现（单语句三表 SHARE）有真实死锁：写者 FOR UPDATE subject 行（ROW SHARE 与
+//     SHARE 兼容）→ 回填取得三表 SHARE → 回填 upsert 等写者行锁、写者 INSERT 等
+//     comments SHARE → 40P01。SHARE ROW EXCLUSIVE 仍兼容 ROW SHARE，不可替代；
+//     可用性代价：apply 期间三张表的写者全部排队，当前小库是亚秒级维护窗口，
+//     大库/零停机需求必须改走镜像方案（未实现，见 runbook）；
+//  4. 独立源计数（SQL count，非枚举累加）+ 目的端 JOIN 校验（subject 关联 + 不可变字段
+//     content/author/created_at/nickname 逐行比对；status/deleted_at 是合法 canonical 变化，
+//     不参与校验）——对账不是「枚举累加自己」，任何漏行/冲突都拒绝而不是计入；
+//  5. 同 UUID 但 subject/内容/作者/时间不匹配 = 归属冲突 → 拒绝并整体回滚（可执行报告）；
+//  6. dry-run 用 REPEATABLE READ READ ONLY 一致快照，零写入、不取表锁；报告全部是预测。
 //
 // 主题 ID：DeterministicCommentSubjectID 用 uuid.NewSHA1 从 (target_type, target_id) 派生，
 // 重跑得到同一 subject，绝不重复。孤立目标（legacy 评论引用的帖子已不存在）保留 subject 且
@@ -487,7 +487,7 @@ type legacyCommentRow struct {
 	PostID    uuid.UUID
 	UserID    string
 	Content   string
-	Nickname  *string    `gorm:"column:reply_to_nickname"`
+	Nickname  *string `gorm:"column:reply_to_nickname"`
 	DeletedAt *time.Time
 	CreatedAt time.Time
 }

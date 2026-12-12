@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	teo "github.com/mszlu521/thunder/ai/einos/openai"
 	"github.com/cloudwego/eino/components/embedding"
+	teo "github.com/mszlu521/thunder/ai/einos/openai"
 	"model/provider"
 )
 
@@ -69,8 +69,8 @@ func (n *nativeEmbedder) Embed(ctx context.Context, texts []string) ([][]float64
 		return nil, fmt.Errorf("embedding api key required")
 	}
 	payload, err := json.Marshal(map[string]any{
-		"model":  n.model,
-		"input":  texts,
+		"model": n.model,
+		"input": texts,
 	})
 	if err != nil {
 		return nil, err

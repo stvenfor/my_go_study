@@ -49,7 +49,7 @@
   - 手工 curl notify：正确签名 → 200 且单据推进；错签名 → 4xx 且状态不变
   - `curl -s http://127.0.0.1:8080/metrics | grep payment`（新增指标可见）
   - `make check-secrets`（密钥只落 `.env.local`）
-- 证据: docs/acceptance-records/2026-11-<date>-parity-p0-2-payment-notify-ledger.md
+- 证据: docs/archive/acceptance/2026-11-<date>-parity-p0-2-payment-notify-ledger.md
 
 ## Context Card — parity-p0-2-payment-notify-ledger
 
@@ -69,13 +69,13 @@
     `payment.Settler`，与核销同事务）；`membership.ConfirmBuyout` 渠道分支必须已有已核销流水，
     `u.pay == nil` 直接 `ErrPaymentNotConfirmed`（fail-closed）。
   - 测试：payment 包 30 条单测（含 4 条 HTTP/路由层）+ 3 条真库集成；mall 4 条真库渠道支付/核销集成
-    + P0-3 三条资金原子性用例回归通过。验收记录 `docs/acceptance-records/2026-11-04-parity-p0-2-payment-notify-ledger.md`。
+    + P0-3 三条资金原子性用例回归通过。验收记录 `docs/archive/acceptance/2026-11-04-parity-p0-2-payment-notify-ledger.md`。
 - 未做/Deferred:
   - **F1 跨仓**：Flutter 未处理 `status=pending`（`mall_api.dart:181` 用 `MallOrderDetail.fromJson`
     解渠道响应 → 软降级成空详情 + toast「支付成功」）。**渠道支付在 App 上不可用**，需另开 my_ai_project 切片。
   - **F2** `membership_order` 未登记业务核销器（`settle.go:103-116` `settled_no_settler`）。
     原并列的「`MarkOrderPaid` 与 `ExtendEntitlement` 不在同一事务」已于同日 follow-up 解除
-    （`docs/acceptance-records/2026-11-04-membership-money-tx-followup.md`）。
+    （`docs/archive/acceptance/2026-11-04-membership-money-tx-followup.md`）。
   - **F3** 对账只做渠道方向，`local_missing` 无写入方（需渠道账单下载）。
   - **F4** 商城 Apple/华为 IAP 渠道仍本地标记已付（epic 明确不做）。
   - **F5** `unifiedorder` 响应未验签（endpoint 只来自运维配置，无 SSRF 面）。

@@ -52,11 +52,11 @@ var (
 		[]string{"result"},
 	)
 	// DegradedPathsTotal 统计「能返回成功但没做真事」的降级路径命中次数，
-	// 标签取值与 docs/placeholder-inventory.md 的条目名一一对应。
+	// 标签取值与 docs/reference/placeholder-inventory.md 的条目名一一对应。
 	DegradedPathsTotal = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
 			Name: "degraded_path_total",
-			Help: "Hits on placeholder/degraded code paths registered in docs/placeholder-inventory.md, by name.",
+			Help: "Hits on placeholder/degraded code paths registered in docs/reference/placeholder-inventory.md, by name.",
 		},
 		[]string{"name"},
 	)

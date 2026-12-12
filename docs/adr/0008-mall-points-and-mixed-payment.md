@@ -1,3 +1,10 @@
+---
+status: accepted
+owner: backend
+last-reviewed: 2026-09-22
+supersedes: -
+---
+
 # Mall SKUs support CNY, points, and fixed mixed payment
 
 Existing mall checkout is RMB-only (channels 1–4). Product decision: keep one mall catalog; each SKU carries `price_cny` and `price_points` (either may be zero). Modes are derived: CNY-only, points-only, or mixed. Mixed means the buyer must pay the full CNY price and the full points price together—no sliding points-as-discount. Points are a first-class payment channel with their own payment row; mixed orders need both a points payment and a CNY-channel payment to succeed.

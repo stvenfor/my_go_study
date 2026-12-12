@@ -17,7 +17,7 @@
 - TARGET_MODULE: 一份落盘的**口径与迁移方案**文档（本 Slice 不改代码）
 - Source entry: 见上表 + 客户端直收 `app/internal/used_car/handler.go:94`（`Amount float64` 来自 JSON body，无精度与上限校验）、`app/internal/delivery/http/dto/request/transaction_request.go:8,17`
   - 反例（不是钱，别误伤）：`model/entity/mall.go:162,177 CoverAspect`（图片宽高比）、`analytics_record.go`、`short_video.go`；`auto_finance.go:37-45` 是**百分比/利率**，性质不同，必须单列分类
-- Target entry: `docs/money-unit-audit.md` —— 三套口径的完整字段清单 + **跨界换算点清单** + 迁移到单一口径的方案，并直接作为 h6b 的输入契约
+- Target entry: `docs/reference/money-unit-audit.md` —— 三套口径的完整字段清单 + **跨界换算点清单** + 迁移到单一口径的方案，并直接作为 h6b 的输入契约
 - 本轮 ONLY: **只读盘点 + 方案**（落地交 h6b）
 - 不做: 不改任何实体、迁移、handler、DTO；不动 Flutter；不做「顺手加个校验」（要加就单独立 Slice）
 - 验收:
@@ -27,13 +27,13 @@
   - [ ] 精度事故评估：给出「现有数据是否已失真」的可执行核查 SQL —— float 侧 `amount <> round(amount, 2)`；numeric 侧 `amount * 100 <> trunc(amount * 100)`
   - [ ] 迁移方案含：加列→回填→双写→切读→删列的 SQL 草案 + 每步回滚点与停机评估
   - [ ] **显式标注 Supabase 路径不可控**：`app/internal/transaction/repo_supabase.go:137,174` 直接把 `amount` 写进云端表，本仓 `migrations/` 管不到它 → 方案必须回答「`auth.provider=supabase` 时怎么办」（含「该路径不做迁移」也是一种结论）
-  - [ ] 连带影响列出：PostgREST/RLS、ES mapping（`app/internal/transaction/repo_es.go:93` 写 `amount`，改单位需 reindex，见 `docs/elasticsearch-transactions.md`）、Flutter `TransactionApi`
+  - [ ] 连带影响列出：PostgREST/RLS、ES mapping（`app/internal/transaction/repo_es.go:93` 写 `amount`，改单位需 reindex，见 `docs/architecture/elasticsearch-transactions.md`）、Flutter `TransactionApi`
   - [ ] **h6b 输入契约**：文档末尾给出「transaction 链路目标口径 + **对外 JSON 是否变**」的明确推荐（我的默认倾向：JSON 保持元、只改存储与内部计算，避免与 Flutter 同步发版），供 h6b 直接引用
   - [ ] 状态词：本 Slice 交付方案 → **Partial**（不许写 Migrated，落地在 h6b）
 - 文件白名单:
-  - `docs/money-unit-audit.md`（新建）
-  - `docs/placeholder-inventory.md`（追加式：登记「金额三套口径」条目与状态）
-  - `docs/acceptance-records/2026-11-06-harden-h6-money-unit-audit.md`
+  - `docs/reference/money-unit-audit.md`（新建）
+  - `docs/reference/placeholder-inventory.md`（追加式：登记「金额三套口径」条目与状态）
+  - `docs/archive/acceptance/2026-11-06-harden-h6-money-unit-audit.md`
   - `plans/slices/harden-h6-money-unit-audit.md`（仅 Context Card）
 - 文件黑名单:
   - `model/**`、`app/**`、`migrations/**`、`configs/**`
@@ -42,11 +42,11 @@
   - `grep -rnE 'float64|string.*numeric' model/entity/ | wc -l`（与清单条数一致）
   - `git diff --stat` 证明本 Slice **零代码改动**（只允许 docs/ 变化）
   - `./scripts/load-env.sh psql -h 127.0.0.1 -U postgres -d <只读查询>` —— 只跑 `SELECT`，**禁止任何 DDL/DML**（业务库 `my_go_study` 属破坏性边界）
-- 证据: `docs/acceptance-records/2026-11-06-harden-h6-money-unit-audit.md` + `docs/money-unit-audit.md`
+- 证据: `docs/archive/acceptance/2026-11-06-harden-h6-money-unit-audit.md` + `docs/reference/money-unit-audit.md`
 
 ## Context Card — harden-h6-money-unit-audit
 - 已完成:
-  - `docs/money-unit-audit.md` 落盘：三套口径 44 条字段清单（mandated grep 38 条逐条 MONEY/NOT-MONEY 归类 + 排除法补 6 条盲区）
+  - `docs/reference/money-unit-audit.md` 落盘：三套口径 44 条字段清单（mandated grep 38 条逐条 MONEY/NOT-MONEY 归类 + 排除法补 6 条盲区）
   - **跨界换算点穷举**（§4，首要产出）：mall↔payment 1 处、membership↔payment **0 处（负结论）**、
     wallet↔mall 2 处、points↔mall **无汇率（负结论）**、渠道边界 4 处、auto_finance 9 处，每条给 `file:line` + 谁做 Round + 丢精度方向
   - §3 entity 声明 vs `migrations/*.sql` **最终有效列型** 分歧表（12 行）
@@ -55,7 +55,7 @@
   - §7 Supabase 路径不可控 → 显式结论「该路径本轮不迁移」，登记 `Degraded`（inventory #23）
   - §8 连带影响 7 行（PostgREST/RLS、ES reindex、Flutter `TransactionApi` + Flutter 三套口径并存、Realtime、`wys_mall_refund` 僵尸表）
   - §9 h6b 输入契约 6 条（**含明确推荐：对外 JSON 不变**）
-  - `docs/placeholder-inventory.md` 追加条目 **#22 金额三套口径（Partial）/ #23 Supabase 不迁移（Degraded）/ #24 `normalizeMoney` 静默舍入（Degraded）**
+  - `docs/reference/placeholder-inventory.md` 追加条目 **#22 金额三套口径（Partial）/ #23 Supabase 不迁移（Degraded）/ #24 `normalizeMoney` 静默舍入（Degraded）**
   - 零代码改动：`model/**`、`app/**`、`migrations/**`、`configs/**`、`*_test.go` 全部未动
 - 未做/Deferred:
   - **§5 核查 SQL 全部未执行** → 「现有数据是否已失真」**无结论**（沙箱 PostgreSQL 未监听，`nc -z 127.0.0.1 5432` = closed）
@@ -64,9 +64,9 @@
   - 14 项残留逐条列表见 acceptance-record「残留」表（normalizeMoney 舍入、`payment/service.go:285` 出站 float、
     `subsidy_value` 一列两义、可空性 vs 非指针、`wys_mall_refund` 僵尸表、Mixed 双计费、mall 金额双台账、遗留表等）
 - 关键文件:
-  - `docs/money-unit-audit.md`（主交付）
-  - `docs/acceptance-records/2026-11-06-harden-h6-money-unit-audit.md`（证据）
-  - `docs/placeholder-inventory.md` #22/#23/#24
+  - `docs/reference/money-unit-audit.md`（主交付）
+  - `docs/archive/acceptance/2026-11-06-harden-h6-money-unit-audit.md`（证据）
+  - `docs/reference/placeholder-inventory.md` #22/#23/#24
   - 换算门：`model/entity/cash_money.go:10-22`（`ParseYuanToFen` **拒绝式**）、`:25-37`（`FormatFenToYuan` 整数运算）
   - 示范（严谨）：`app/internal/mall/service.go:303,342,346,347,364,380`（`big.Rat` 全程精确）
   - 反例（脏值入口）：`app/internal/transaction/repo_postgres.go:90,124-125` → 裸 `numeric`

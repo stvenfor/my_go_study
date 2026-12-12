@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"app/internal/auth"
 	"app/internal/delivery/http/dto/response"
 	"app/internal/delivery/http/middleware"
-	"app/internal/usecase"
 	"common/config"
 	"github.com/gin-gonic/gin"
 )
@@ -38,8 +38,8 @@ func TestDeviceSessionErrorEnvelopeCodes(t *testing.T) {
 		err  error
 		code int
 	}{
-		{"replaced", usecase.ErrSessionReplaced, response.CodeSessionReplaced},
-		{"invalid", usecase.ErrSessionInvalid, response.CodeSessionInvalid},
+		{"replaced", auth.ErrSessionReplaced, response.CodeSessionReplaced},
+		{"invalid", auth.ErrSessionInvalid, response.CodeSessionInvalid},
 	}
 
 	for _, tc := range cases {
@@ -50,10 +50,10 @@ func TestDeviceSessionErrorEnvelopeCodes(t *testing.T) {
 
 			// 通过受保护路由间接测 abortDeviceSessionError：LocalSessionAuth 在无 token 时不会走到 session。
 			// 直接复用 Error 形状断言：与 abortDeviceSessionError 写出同一信封。
-			if tc.err == usecase.ErrSessionReplaced {
-				response.Error(c, http.StatusUnauthorized, response.CodeSessionReplaced, usecase.MsgSessionReplaced)
+			if tc.err == auth.ErrSessionReplaced {
+				response.Error(c, http.StatusUnauthorized, response.CodeSessionReplaced, auth.MsgSessionReplaced)
 			} else {
-				response.Error(c, http.StatusUnauthorized, response.CodeSessionInvalid, usecase.MsgSessionInvalid)
+				response.Error(c, http.StatusUnauthorized, response.CodeSessionInvalid, auth.MsgSessionInvalid)
 			}
 
 			if w.Code != http.StatusUnauthorized {

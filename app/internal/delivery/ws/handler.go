@@ -19,7 +19,7 @@ import (
 	"net/http"
 	"time"
 
-	"app/internal/usecase"
+	"app/internal/realtime"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
@@ -40,15 +40,15 @@ var upgrader = websocket.Upgrader{
 // Handler 依赖注入：Hub 管连接，Usecase 管业务，Logger 打日志。
 type Handler struct {
 	hub        *Hub
-	ticketUC   *usecase.RealtimeTicketUsecase
-	presenceUC *usecase.RealtimePresenceUsecase
+	ticketUC   *realtime.TicketUsecase
+	presenceUC *realtime.PresenceUsecase
 	log        *zap.Logger
 }
 
 func NewHandler(
 	hub *Hub,
-	ticketUC *usecase.RealtimeTicketUsecase,
-	presenceUC *usecase.RealtimePresenceUsecase,
+	ticketUC *realtime.TicketUsecase,
+	presenceUC *realtime.PresenceUsecase,
 	log *zap.Logger,
 ) *Handler {
 	return &Handler{hub: hub, ticketUC: ticketUC, presenceUC: presenceUC, log: log}
@@ -173,7 +173,7 @@ func (h *Handler) handleEvent(client *Client, envelope entity.RealtimeEnvelope) 
 	}
 	device, _ := envelope.Payload["device"].(string)
 
-	out, delivered, err := h.presenceUC.Report(context.Background(), usecase.RealtimePresenceInput{
+	out, delivered, err := h.presenceUC.Report(context.Background(), realtime.PresenceInput{
 		UserID: client.userID,
 		Online: online,
 		Device: device,

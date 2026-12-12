@@ -43,7 +43,7 @@
 ## 组合 skill
 
 1. `request-analysis`（对齐队首、Brief 字段）
-2. 需要栈映射时只读：`/AGENTS.md` + `docs/supabase-integration.md`（不落地改代码）
+2. 需要栈映射时只读：`/AGENTS.md` + `docs/architecture/supabase-integration.md`（不落地改代码）
 3. API 联调策略：`api-smoke-verify`（只定机跑/人证清单，不替人点客户端）
 
 ## 交接给 executor 的检查单
@@ -59,8 +59,8 @@
 | 主题 | 路径 |
 |------|------|
 | 入口地图 | `/AGENTS.md` |
-| Supabase | `docs/supabase-integration.md` |
-| Realtime | `docs/realtime-websocket.md` |
+| Supabase | `docs/architecture/supabase-integration.md` |
+| Realtime | `docs/architecture/realtime-websocket.md` |
 | 边界 | `.harness/rules/module-boundary.md` |
 | 认证 Token | `.harness/rules/auth-token-hygiene.md` |
 | 状态枚举 | `.harness/rules/status-enums.md` |

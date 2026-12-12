@@ -65,7 +65,7 @@ func TestCommentStoreIntegration_BackfillLifecycle(t *testing.T) {
 	ensureBackfillSourceTables(t, db)
 
 	postA := uuid.MustParse("a0000000-0000-0000-0000-00000000000a")
-	postB := uuid.MustParse("a0000000-0000-0000-0000-00000000000b") // 软删帖
+	postB := uuid.MustParse("a0000000-0000-0000-0000-00000000000b")     // 软删帖
 	postGhost := uuid.MustParse("a0000000-0000-0000-0000-00000000000c") // 孤立目标
 	videoV := uuid.MustParse("a0000000-0000-0000-0000-00000000000d")
 	articleX := uuid.MustParse("a0000000-0000-0000-0000-00000000000e")
@@ -82,9 +82,9 @@ func TestCommentStoreIntegration_BackfillLifecycle(t *testing.T) {
 		{uuid.MustParse("b0000000-0000-0000-0000-000000000001"), postA, "u1", "hello world", nil, false},
 		{uuid.MustParse("b0000000-0000-0000-0000-000000000002"), postA, "u2", "deleted comment", nil, true},
 		{uuid.MustParse("b0000000-0000-0000-0000-000000000003"), postA, "u3", "reply via nickname", strPtr("老王"), false},
-		{uuid.MustParse("b0000000-0000-0000-0000-000000000004"), postB, "u4", "   ", nil, false},                        // 空白 → 异常
-		{uuid.MustParse("b0000000-0000-0000-0000-000000000005"), postB, "u5", strings.Repeat("x", 2001), nil, false},   // 超长 → 异常
-		{uuid.MustParse("b0000000-0000-0000-0000-000000000006"), postB, "u6", "  ", nil, false},                        // 仅空格 → 异常
+		{uuid.MustParse("b0000000-0000-0000-0000-000000000004"), postB, "u4", "   ", nil, false},                     // 空白 → 异常
+		{uuid.MustParse("b0000000-0000-0000-0000-000000000005"), postB, "u5", strings.Repeat("x", 2001), nil, false}, // 超长 → 异常
+		{uuid.MustParse("b0000000-0000-0000-0000-000000000006"), postB, "u6", "  ", nil, false},                      // 仅空格 → 异常
 		{uuid.MustParse("b0000000-0000-0000-0000-000000000007"), postGhost, "u7", "orphan target", nil, false},
 	}
 	for _, c := range legacy {
@@ -97,9 +97,9 @@ func TestCommentStoreIntegration_BackfillLifecycle(t *testing.T) {
 		insertLegacyRow(t, db, c.id, c.postID, c.user, c.content, c.nickname, deletedAt, &createdAt)
 	}
 	for _, ins := range []struct {
-		sql    string
-		id     uuid.UUID
-		author string
+		sql     string
+		id      uuid.UUID
+		author  string
 		deleted bool
 	}{
 		{`INSERT INTO wys_posts (id, user_id, deleted_at, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`, postA, "u-post-a", false},

@@ -4,7 +4,7 @@
 
 - Role / Next: executor 按用户「全部实施」指令落地；**人复核**后再决定是否 commit/push。
 - 状态：后端 **Degraded**（渠道 mock + IAP 显式拒绝 + ma-X1 Flutter Deferred）；ma-2 schema 仍 Migrated。
-- 证据：[`2026-11-25-mall-aftersales-implementation.md`](../../docs/acceptance-records/2026-11-25-mall-aftersales-implementation.md)
+- 证据：[`2026-11-25-mall-aftersales-implementation.md`](../../docs/archive/acceptance/2026-11-25-mall-aftersales-implementation.md)
 - 门：`go build all` 通过；`go -C app test ./internal/mall/ ./internal/delivery/http/router/` 通过；
   `-tags=integration`（scratch 库 `p03_it`）通过；`ma_verify` up/down 幂等。
 - ma-X1 阻塞：`../../my_ai_project` 不存在，跨仓 Flutter 支付 pending 适配记 **Deferred**。
@@ -30,11 +30,11 @@
 ## 待批新提案（2026-11-18）
 
 - Role / Next: L0 Brief 已获人批；executor 已完成两域 PG 并发用例和复跑脚本 → reviewer/人补隔离 API 容量人证，验收状态 Partial。
-- Notes: `docs/acceptance-records/2026-11-18-like-l0-community-short-video-baseline.md`；Redis 限流、读取缓存、异步写入按尚缺的 HTTP/PG 容量证据另切 Slice。保留以下原有 hardening 指针与历史记录。
+- Notes: `docs/archive/acceptance/2026-11-18-like-l0-community-short-video-baseline.md`；Redis 限流、读取缓存、异步写入按尚缺的 HTTP/PG 容量证据另切 Slice。保留以下原有 hardening 指针与历史记录。
 
 | 字段 | 值 |
 |------|-----|
-| Active | **backend-hardening H1–H10 收口 + harden-fix-1 审计修复（已合并）**：11/11 切片 + 3 槽只读审计发现的 2×P1 / 10×P2 已修并复跑验收，见 [`2026-11-07-harden-fix-1-audit-findings.md`](../../docs/acceptance-records/2026-11-07-harden-fix-1-audit-findings.md)；余下仅 push 看 Actions |
+| Active | **backend-hardening H1–H10 收口 + harden-fix-1 审计修复（已合并）**：11/11 切片 + 3 槽只读审计发现的 2×P1 / 10×P2 已修并复跑验收，见 [`2026-11-07-harden-fix-1-audit-findings.md`](../../docs/archive/acceptance/2026-11-07-harden-fix-1-audit-findings.md)；余下仅 push 看 Actions |
 | Program | `plans/2026-11-05-backend-hardening-program.md` |
 | Epic | `plans/epics/backend-hardening.md` |
 | Slices | h1…h8 + h6b + **h9（组合支付抵扣，口径②已批）** + **h10（唯一索引两侧同名）** = 共 **11** 份 Brief |
@@ -174,7 +174,7 @@ order_mixed=0 · order_mixed_paid=0
 
 **所以真正的缺陷不是算式，是「口径没有定义处」**：兑换率在代码里根本不存在、`docs/` 58 篇里**零**商城文档、`CreateSKUInput`（`service.go:97-132`）对店员录入零口径约束 —— 店员把原价填进 `price` 时那一行 SKU 才变成双重计费，而那是数据问题，改代码治不了。
 
-本轮 ONLY 四项：① `MallPointsPerYuan = 100` + `PointsValueFen()` 作为全仓唯一折算入口 ② 新建 `docs/mall-mixed-payment.md`（含 sku 37 真实算例：9.90 + 50 积分 ⇒ 折合原价 10.40）③ 不变量测试（实付现金分 + 折算积分分 == 展示原价分；退款对称）④ 存量 `sku_id=37` **默认零迁移、不动数据** —— 它属「已按②定价」还是「原价误填」只有商家知道，列为人裁定项。
+本轮 ONLY 四项：① `MallPointsPerYuan = 100` + `PointsValueFen()` 作为全仓唯一折算入口 ② 新建 `docs/domains/mall-mixed-payment.md`（含 sku 37 真实算例：9.90 + 50 积分 ⇒ 折合原价 10.40）③ 不变量测试（实付现金分 + 折算积分分 == 展示原价分；退款对称）④ 存量 `sku_id=37` **默认零迁移、不动数据** —— 它属「已按②定价」还是「原价误填」只有商家知道，列为人裁定项。
 
 两个我已声明的默认（人可一句话推翻）：**率取 100 积分=1 元**（原话是「如」= 举例；选它因为 1 积分 = 1 分，整除、余数恒为 0，「谁兜底余数」自动消解，改动只有一行常量）；**进常量不进配置**（进配置会让存量 `price` 语义随运行时漂移，属资损面；改率即需重刷存量价，已写进文档要求）。
 

@@ -7,8 +7,8 @@ import (
 	analyticsv1 "app/api/gen/go/analytics/v1"
 	catalogv1 "app/api/gen/go/catalog/v1"
 	orderv1 "app/api/gen/go/order/v1"
+	"app/internal/analytics"
 	grpcauth "app/internal/delivery/grpc/interceptor"
-	"app/internal/usecase"
 	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/reflection"
@@ -27,7 +27,7 @@ type Options struct {
 	Port          int
 	Log           *zap.Logger
 	Authenticator *grpcauth.Authenticator
-	AnalyticsUC   *usecase.AnalyticsUsecase
+	AnalyticsUC   *analytics.AnalyticsUsecase
 	// Catalog / Order 为 nil 时不注册（拆分未启用时的默认形态）。
 	Catalog *CatalogServer
 	Order   *OrderServer

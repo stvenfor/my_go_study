@@ -9,7 +9,7 @@
 | `transactions.amount` 是**裸 `numeric`（无精度无标度）** —— 不是我原先说的 float-only。PG 会照收 `0.30000000000000004` 这种 float 累加残值 | `migrations/20260923167500_align_gorm_only_schema.up.sql:35-45`（`amount numeric NOT NULL`） |
 | 遗留表 `transaction_records.amount` 同样是裸 `numeric`，且 `user_id bigint`（与 UUID 口径混用）、表名无 `wys_` 前缀 | 同文件 `:48-58`、`model/entity/transaction_record.go:21-24`（注释自陈「已弃用」） |
 | 金额从客户端一路裸传到三种存储：`transaction_request.go:8,17` → `handler.go:171,232` → `repo_postgres.go:90,124-125` / `repo_supabase.go:137,174` / `repo_es.go:93` | 全链路**没有任何一处做 `Round(_,2)`** |
-| Supabase/PostgREST 那条路写的是**云端表**，本仓 `migrations/` 管不到 | `repo_supabase.go:137,174`；`docs/supabase-integration.md` |
+| Supabase/PostgREST 那条路写的是**云端表**，本仓 `migrations/` 管不到 | `repo_supabase.go:137,174`；`docs/architecture/supabase-integration.md` |
 
 → 所以本 Slice 的**真正目标不是「float 换成分」**，而是「让 `transactions` 的存储侧不再能容纳 >2 位小数的脏值，并且累加口径唯一」。
 
@@ -29,7 +29,7 @@
   - [ ] `amount_fen bigint NOT NULL CHECK (amount_fen >= 0)`（负数口径由 `type` 表达；先核实现网是否已有负 `amount`，有则约束降级并在 record 说明为什么）
   - [ ] **回填不丢值的硬门槛**：回填前先跑 `SELECT count(*) FROM transactions WHERE abs(amount*100 - round(amount*100)) > 1e-9` → 必须 **0 行**才允许回填；非 0 就**停下来上报行数与样本**，不许 `trunc` 悄悄吃掉钱
   - [ ] 写路径双写（`repo_postgres.go:90,124-125`），读路径以 `amount_fen` 换算回元；配单测断言「0.1+0.2 记两笔后聚合结果等于 `0.30`，不是 `0.30000000000000004`」
-  - [ ] **已知不对称要留痕**：`provider=supabase` 时 `amount_fen` 不存在 → 代码必须在本地路径生效、Supabase 路径行为不变，并在 `docs/placeholder-inventory.md` 追加一条（状态 `Degraded`，写明「双 provider 金额口径不一致」）
+  - [ ] **已知不对称要留痕**：`provider=supabase` 时 `amount_fen` 不存在 → 代码必须在本地路径生效、Supabase 路径行为不变，并在 `docs/reference/placeholder-inventory.md` 追加一条（状态 `Degraded`，写明「双 provider 金额口径不一致」）
   - [ ] 真库证明（scratch 库，**绝不连业务库 `my_go_study`**）：`//go:build integration` 用例覆盖「建表 → 写入 → 读回 → 聚合」，并断言 `amount_fen` 与旧列换算一致
   - [ ] 两种库形态启动冒烟（同 h2 口径）：全新迁移链 + 已迁移库再启动，`APP_ENV` 走 `NoDDLAppEnv` 分支不报错
   - [ ] `go -C app test ./internal/transaction/ -count=1` 绿、`go build all` 绿、`make test-integration`（h3 产物）绿
@@ -41,8 +41,8 @@
   - `app/internal/transaction/service.go`
   - `app/internal/transaction/*_test.go`
   - `app/internal/schemaboot/`（仅当 schema 版本清单需要同步）
-  - `docs/placeholder-inventory.md`（追加式）
-  - `docs/acceptance-records/2026-11-06-harden-h6b-transaction-money-unit.md`
+  - `docs/reference/placeholder-inventory.md`（追加式）
+  - `docs/archive/acceptance/2026-11-06-harden-h6b-transaction-money-unit.md`
   - `plans/slices/harden-h6b-transaction-money-unit.md`（仅 Context Card）
 - 文件黑名单:
   - `app/internal/transaction/repo_supabase.go`、`repo_es.go`（本轮刻意不动，动了要在 Brief 先改口径再执行）
@@ -55,7 +55,7 @@
   - `GOPROXY=https://goproxy.cn,direct go -C app test -tags=integration ./internal/transaction/ -run MoneyUnit -count=1`
   - `go -C app test ./internal/transaction/ -count=1`
   - `go build all`
-- 证据: `docs/acceptance-records/2026-11-06-harden-h6b-transaction-money-unit.md`
+- 证据: `docs/archive/acceptance/2026-11-06-harden-h6b-transaction-money-unit.md`
 
 ## Context Card — harden-h6b-transaction-money-unit
 - 已完成:
@@ -85,8 +85,8 @@
   - `migrations/20261106170000_transaction_amount_fen.up.sql`（门槛在回填之前，含运维复位说明）/ `.down.sql`
   - `model/entity/transaction.go`、`app/internal/transaction/repo_postgres.go`
   - `app/internal/transaction/money_fen_test.go`、`money_fen_integration_test.go`
-  - `docs/acceptance-records/2026-11-06-harden-h6b-transaction-money-unit.md`（全部实测输出 + 第一版缺陷的错误更正）
-  - `docs/money-unit-audit.md`（h6 输入契约）、`docs/placeholder-inventory.md` #22–#26
+  - `docs/archive/acceptance/2026-11-06-harden-h6b-transaction-money-unit.md`（全部实测输出 + 第一版缺陷的错误更正）
+  - `docs/reference/money-unit-audit.md`（h6 输入契约）、`docs/reference/placeholder-inventory.md` #22–#26
 - harness: post ok? **未运行** —— 本仓 `make agent-post` / `check-brief` 机检脚本尚未落地（`.harness/rules/slice-contract.md` 标注「若已落地」）；
   依 `.harness/rules/no-silent-accept.md` 以「验证命令 + acceptance-record + Context Card」人工核对收口。
   状态词 **`Degraded` + note**（`.harness/rules/status-enums.md` 五态；第一轮误用的 `Partial` 已作废）。

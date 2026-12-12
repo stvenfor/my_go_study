@@ -99,7 +99,7 @@ Visual: align Mine / home list patterns (AppNavBar, list tiles, empty state) —
 
 ### 6. Docs / glossary
 
-- `docs/after-sales-zone-api.md` short contract (like new-car-follow-api)
+- `docs/domains/after-sales-zone-api.md` short contract (like new-car-follow-api)
 - `CONTEXT.md`: **售后专区** = 维修保养记录模块；_Avoid_ conflating with 售后预约 home card / 商城售后
 
 ## Risks / Trade-offs

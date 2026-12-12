@@ -119,7 +119,7 @@ func mustFen(t *testing.T, s string) int64 {
 
 func TestPointsValueFen(t *testing.T) {
 	if entity.MallPointsPerYuan != 100 {
-		t.Fatalf("兑换率被改为 %d：存量 price / price_points 与展示原价需重刷，见 docs/mall-mixed-payment.md", entity.MallPointsPerYuan)
+		t.Fatalf("兑换率被改为 %d：存量 price / price_points 与展示原价需重刷，见 docs/domains/mall-mixed-payment.md", entity.MallPointsPerYuan)
 	}
 	cases := []struct {
 		points int64

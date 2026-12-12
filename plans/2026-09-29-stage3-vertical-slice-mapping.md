@@ -27,7 +27,7 @@
 app/api/proto/analytics/v1/analytics.proto
 app/cmd/{api,worker,import-supabase,seed-analytics,seed-home-todo}/main.go
 docs/{startup-guide,coding-playbook-dual-repo,local-auth-postgres}.md
-docs/grpc/analytics-flutter-trial.md
+docs/guides/analytics-flutter-trial.md
 scripts/{lan-run,test_realtime_ws,test_scheduled_notify}.sh
 ```
 

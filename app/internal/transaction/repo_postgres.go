@@ -13,7 +13,7 @@ import (
 )
 
 // ErrAmountPrecision 金额超过两位小数（或为负），无法精确换成分。
-// 刻意复用「拒绝」而不是「四舍五入」：后者会把钱吃掉且无人知晓（见 docs/money-unit-audit.md §4.6）。
+// 刻意复用「拒绝」而不是「四舍五入」：后者会把钱吃掉且无人知晓（见 docs/reference/money-unit-audit.md §4.6）。
 var ErrAmountPrecision = errors.New("金额最多两位小数")
 
 // amountFenOrErr 入参元 → 分。

@@ -6,18 +6,18 @@ import (
 	"net/http"
 
 	"app/internal/delivery/http/dto/response"
-	"app/internal/usecase"
+	"app/internal/profile"
 	"github.com/gin-gonic/gin"
 	"model/entity"
 )
 
 // ProfileController Profile 管理控制器。
 type ProfileController struct {
-	profileUC *usecase.ProfileUsecase
+	profileUC *profile.ProfileUsecase
 }
 
 // NewProfileController 创建 Profile 控制器。
-func NewProfileController(profileUC *usecase.ProfileUsecase) *ProfileController {
+func NewProfileController(profileUC *profile.ProfileUsecase) *ProfileController {
 	return &ProfileController{profileUC: profileUC}
 }
 
@@ -89,9 +89,9 @@ func (ctrl *ProfileController) ListMyStores(c *gin.Context) {
 
 func writeProfileError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, usecase.ErrInvalidStoreID):
+	case errors.Is(err, profile.ErrInvalidStoreID):
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, err.Error())
-	case errors.Is(err, usecase.ErrStoreNotFound):
+	case errors.Is(err, profile.ErrStoreNotFound):
 		response.Error(c, http.StatusNotFound, response.CodeNotFound, err.Error())
 	default:
 		response.Error(c, http.StatusBadGateway, response.CodeInternalError, err.Error())

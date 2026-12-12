@@ -1,7 +1,7 @@
 # Epic — xhs-parity-p2-scale（上量与性能）
 
 > Program: [`plans/2026-11-03-xhs-parity-program.md`](../2026-11-03-xhs-parity-program.md)
-> 差距来源: [`docs/xhs-benchmark-gap-analysis.md`](../docs/xhs-benchmark-gap-analysis.md) §3、§4.5、§5.2、§5.3、§5.4、§7-P2
+> 差距来源: [`docs/archive/analysis/xhs-benchmark-gap-analysis.md`](../../docs/archive/analysis/xhs-benchmark-gap-analysis.md) §3、§4.5、§5.2、§5.3、§5.4、§7-P2
 > **前置**：M1（P0）全 Accept + M2（P1）的 P1-1/P1-2/P1-4 已落地。没有 request-id 与指标，本 Epic 所有「性能改动」都无法评估。
 > Brief 状态：**尚未落盘**（执行前由 planner 按本文各节生成）
 

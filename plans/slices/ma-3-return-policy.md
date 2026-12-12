@@ -31,7 +31,7 @@
   - [ ] `grep -rn "PointsValueFen" app/internal/mall/policy*.go` 为空；退款上限金额 = 实付现金 / 实扣积分全额腿，测试断言无二次打折
   - [ ] `max_refund_ratio` 生效时向下取整方向明确（余数归商家还是顾客写进注释 + 测试）
   - [ ] `docs/mall-return-policy.md`：政策字段语义、判定顺序、reasonCode 全表、与 ADR-0019/0020/0021 的关系、**商家规则不排除法定权利**的边界声明
-  - [ ] `docs/placeholder-inventory.md` 登记：政策无后台配置入口（待 ma-7）、无真实物流数据（手录，未签收即不可退）
+  - [ ] `docs/reference/placeholder-inventory.md` 登记：政策无后台配置入口（待 ma-7）、无真实物流数据（手录，未签收即不可退）
   - [ ] 状态词只用五态；只落判定未接入口 → `Degraded` + note「政策与判定已就绪，买家入口在 ma-4」
 - 文件白名单:
   - `app/internal/mall/policy.go`、`app/internal/mall/policy_test.go`（新建）
@@ -40,8 +40,8 @@
   - `app/internal/mall/*_test.go`
   - `model/entity/aftersales.go`（仅政策相关常量/DTO）
   - `docs/mall-return-policy.md`（新建）
-  - `docs/acceptance-records/2026-11-25-ma-3-return-policy.md`
-  - `docs/placeholder-inventory.md`（追加式）
+  - `docs/archive/acceptance/2026-11-25-ma-3-return-policy.md`
+  - `docs/reference/placeholder-inventory.md`（追加式）
   - `plans/slices/ma-3-return-policy.md`（仅 Context Card）
 - 文件黑名单:
   - `app/internal/mall/router.go`、`app/internal/mall/handler.go`
@@ -57,7 +57,7 @@
   - 反证净额抵扣：`grep -rn "PointsValueFen" app/internal/mall/ | grep -v _test.go` → 只应命中定义与注释，不得命中算式
   - 反证默认放行：`grep -n "return .*allowed.*true\|Allowed: *true" app/internal/mall/policy.go` 逐条人工核对上下文
   - scratch 库 `ma3_it`（`P03_PG_DEPTH`/`P03_PG_DBNAME=ma3_it`）跑政策读路径集成用例；**绝不连业务库 `my_go_study`**
-- 证据: `docs/acceptance-records/2026-11-25-ma-3-return-policy.md`
+- 证据: `docs/archive/acceptance/2026-11-25-ma-3-return-policy.md`
 
 ## Context Card — ma-3-return-policy
 

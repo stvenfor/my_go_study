@@ -22,3 +22,14 @@ func SessionAuthChain(auth gin.HandlerFunc, accountGate gin.HandlerFunc) []gin.H
 type Registrable interface {
 	Register(engine *gin.Engine)
 }
+
+// Bulkhead 域自声明的在途并发上限（URL 前缀 → 单实例最大在途请求数）。
+//
+// 容量属于域自己的知识：只有写这个接口的人知道它要开事务、跨服务调用还是查 ES。
+// 所以容量由域声明，router.Setup 只负责汇总后交给 InflightLimitByPrefix，
+// 不在中央维护一张会过期的硬编码表。
+//
+// 返回值按 URL 前缀分组；同一前缀被两个域声明时，Setup 取较小值（保守优先）。
+type Bulkhead interface {
+	BulkheadLimits() map[string]int
+}

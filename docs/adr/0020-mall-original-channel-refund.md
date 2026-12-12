@@ -1,3 +1,10 @@
+---
+status: accepted
+owner: backend
+last-reviewed: 2026-11-27
+supersedes: -
+---
+
 # Mall refunds return along the original channel (channel side mocked)
 
 Status: **2026-11-25 人批**。本 ADR **取代** [`0015-mall-cny-refund-to-wallet.md`](./0015-mall-cny-refund-to-wallet.md)（0015 标 Superseded，文件保留）。

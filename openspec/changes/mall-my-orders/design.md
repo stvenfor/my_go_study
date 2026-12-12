@@ -76,7 +76,7 @@ Token：复用 `MallTheme`（accent `#0070F3`、price `#EE0000`、background `#F
 
 ### 5. 文档
 
-在 `docs/local-auth-postgres.md` 商城段补一行列表 API；不必新长大文档。
+在 `docs/architecture/local-auth-postgres.md` 商城段补一行列表 API；不必新长大文档。
 
 ## Risks / Trade-offs
 

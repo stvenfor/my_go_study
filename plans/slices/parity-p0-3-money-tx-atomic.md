@@ -37,7 +37,7 @@
   - `go -C app test -tags=integration ./internal/mall/...`（真库用例）
   - `make deps-up` → `make run` → 下单/支付/取消冒烟（curl 或 `scripts/`）
   - `make check-secrets`
-- 证据: docs/acceptance-records/2026-11-<date>-parity-p0-3-money-tx-atomic.md
+- 证据: docs/archive/acceptance/2026-11-<date>-parity-p0-3-money-tx-atomic.md
 
 ## Context Card — parity-p0-3-money-tx-atomic
 - 已完成:
@@ -47,10 +47,10 @@
   - `WithTx` / `LockOrderForSettle` 挂在 `mall.Repository` 接口上（绕开黑名单里的 `cmd/api/main.go` 注入问题）。
   - **真库用例**：`app/internal/mall/service_money_tx_integration_test.go`（`//go:build integration`）3 例全过 —— 回滚 / 并发只扣一次 / 取消退款原子。
   - 顺带修掉两个原实现就存在的资金 bug：① 重复支付会**二次扣款**（现锁行后判 `alreadySettled`）；② 取消退款失败被 `_, _ =` 静默吞掉（现同事务回滚）。
-  - 验收记录：[`docs/acceptance-records/2026-11-04-parity-p0-3-money-tx-atomic.md`](../../docs/acceptance-records/2026-11-04-parity-p0-3-money-tx-atomic.md)（status=**Migrated**）。
+  - 验收记录：[`docs/archive/acceptance/2026-11-04-parity-p0-3-money-tx-atomic.md`](../../docs/archive/acceptance/2026-11-04-parity-p0-3-money-tx-atomic.md)（status=**Migrated**）。
 - 未做/Deferred:
   - ~~`app/internal/membership/service.go:228`、`:233` 仍是 `_, _ = u.walletSvc.Credit(...)` 吞错补偿~~
-    —— **已解除**（Task #12 同日复用 txdb，见 `docs/acceptance-records/2026-11-04-membership-money-tx-followup.md`）。
+    —— **已解除**（Task #12 同日复用 txdb，见 `docs/archive/acceptance/2026-11-04-membership-money-tx-followup.md`）。
   - 「下单-支付-取消」HTTP curl 冒烟未跑（需业务库 seed 商品 + 登录态），与 P0-2 渠道支付改造一并补；Epic §P0-3 对应方框保持未勾。
   - 全域 `WithTx` 推广（P2-9）；支付回调与流水表（P0-2，本片已提供事务入口）。
 - 关键文件:

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"app/internal/auth"
 	"app/internal/delivery/http/middleware"
-	"app/internal/usecase"
 	pkgauth "common/auth"
 	"github.com/gin-gonic/gin"
 )
@@ -19,17 +19,17 @@ type fakeSession struct {
 	deactivated   string
 }
 
-func (f *fakeSession) Register(_ context.Context, input usecase.RegisterInput) (*usecase.SupabaseAuthOutput, error) {
+func (f *fakeSession) Register(_ context.Context, input auth.RegisterInput) (*auth.SupabaseAuthOutput, error) {
 	f.registerEmail = input.Email
-	return &usecase.SupabaseAuthOutput{UserID: "server-user", Username: input.Username, Email: input.Email}, nil
+	return &auth.SupabaseAuthOutput{UserID: "server-user", Username: input.Username, Email: input.Email}, nil
 }
 
-func (f *fakeSession) Login(context.Context, usecase.LoginInput) (*usecase.SupabaseAuthOutput, error) {
-	return nil, usecase.ErrInvalidCredentials
+func (f *fakeSession) Login(context.Context, auth.LoginInput) (*auth.SupabaseAuthOutput, error) {
+	return nil, auth.ErrInvalidCredentials
 }
 
-func (f *fakeSession) RefreshToken(context.Context, string) (*usecase.SupabaseAuthOutput, error) {
-	return nil, usecase.ErrInvalidCredentials
+func (f *fakeSession) RefreshToken(context.Context, string) (*auth.SupabaseAuthOutput, error) {
+	return nil, auth.ErrInvalidCredentials
 }
 
 func (f *fakeSession) Logout(context.Context, string) error { return nil }

@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
+	"app/internal/assistant"
 	"app/internal/delivery/http/dto/request"
 	"app/internal/delivery/http/dto/response"
-	"app/internal/usecase"
 	"common/config"
 	"github.com/gin-gonic/gin"
 	"model/entity"
@@ -16,13 +16,13 @@ import (
 
 // CsAgentController 客服 Agent 控制器。
 type CsAgentController struct {
-	uc   *usecase.CsAgentUsecase
+	uc   *assistant.CsAgentUsecase
 	cfg  config.CsAgentConfig
 	gate *StreamGate
 }
 
 // NewCsAgentController 创建控制器。gate 为 nil 时不做在途限制（仅测试场景）。
-func NewCsAgentController(uc *usecase.CsAgentUsecase, cfg config.CsAgentConfig, gate *StreamGate) *CsAgentController {
+func NewCsAgentController(uc *assistant.CsAgentUsecase, cfg config.CsAgentConfig, gate *StreamGate) *CsAgentController {
 	return &CsAgentController{uc: uc, cfg: cfg, gate: gate}
 }
 
@@ -56,7 +56,7 @@ func (ctrl *CsAgentController) Chat(c *gin.Context) {
 		defer cancel()
 	}
 
-	ch, err := ctrl.uc.Stream(streamCtx, user.ID, usecase.CsAgentRequest{
+	ch, err := ctrl.uc.Stream(streamCtx, user.ID, assistant.CsAgentRequest{
 		Prompt:          req.Prompt,
 		ClientRequestID: req.ClientRequestID,
 	})
@@ -105,9 +105,9 @@ func (ctrl *CsAgentController) Chat(c *gin.Context) {
 
 func mapCsAgentPreStreamError(err error) (int, string) {
 	switch {
-	case err == usecase.ErrCsAgentDisabled:
+	case err == assistant.ErrCsAgentDisabled:
 		return http.StatusServiceUnavailable, "cs agent disabled"
-	case err == usecase.ErrCsAgentPrompt:
+	case err == assistant.ErrCsAgentPrompt:
 		return http.StatusBadRequest, "prompt is required"
 	default:
 		return http.StatusBadRequest, err.Error()

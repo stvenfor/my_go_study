@@ -47,12 +47,12 @@
   - `APP_ENV=production make run`（应无 DDL 日志；库版本落后时应退出）
   - 双实例并发：`go -C app run ./cmd/api` ×2（不同端口）+ `migrate up` 各跑一次
   - `make check-secrets`
-- 证据: docs/acceptance-records/2026-11-<date>-parity-p0-1-migration-gate.md
+- 证据: docs/archive/acceptance/2026-11-<date>-parity-p0-1-migration-gate.md
 
 ## Context Card — parity-p0-1-migration-gate
 
 - status: **Migrated**（进程侧闸门）/ **Partial**（compose 全栈 `make lan-up` 端到端未跑，见 acceptance-record 残留表）
-- 证据：[`docs/acceptance-records/2026-11-04-parity-p0-1-migration-gate.md`](../../docs/acceptance-records/2026-11-04-parity-p0-1-migration-gate.md)
+- 证据：[`docs/archive/acceptance/2026-11-04-parity-p0-1-migration-gate.md`](../../docs/archive/acceptance/2026-11-04-parity-p0-1-migration-gate.md)
 - 已完成:
   - `app/internal/schemaboot/`：`Boot()` 单一入口（Required 失败即止 / BestEffort Warn 继续 / 闸门关零步骤 /
     dirty・版本落后・空库・无版本历史库四类判定）+ `HasTable()`；7 个单测
@@ -65,7 +65,7 @@
   - `Makefile`：`migrate-up/down/status/baseline/force`（CLI pin v4.15.2 + `-tags "postgres pgx"`，DSN 取自 `.env`）
   - `docker/Dockerfile` + `docker/docker-compose.yml`：一次性 `migrate` 服务，`app` 用
     `depends_on: service_completed_successfully`；`scripts/migrate-entrypoint.sh` 四分支
-  - 文档：`docs/migration-workflow.md` 新建；`startup-guide` §11/§12/§14；`project-detail` §4/§6.3/§6.4/M13-M20/H7
+  - 文档：`docs/ops/migration-workflow.md` 新建；`startup-guide` §11/§12/§14；`project-detail` §4/§6.3/§6.4/M13-M20/H7
 - 未做/Deferred:
   - `make lan-up` 全栈起停 + 容器内 `migrate` 服务真跑（本机 `:8080` 被占，只 build 了镜像）
   - `home.EnsurePackingDemo` 内嵌 DDL 仍在 BestEffort 里（demo 表，未迁走）
@@ -74,7 +74,7 @@
   - `app/internal/schemaboot/boot.go`（闸门语义唯一来源）
   - `app/cmd/api/main.go:121-140`（Boot 调用）、`main.go:216-230`（casbin 闸门）
   - `scripts/migrate-entrypoint.sh`（compose 侧同一判据：`to_regclass('public.users')`）
-  - `docs/migration-workflow.md`（加表/加索引/逃生门流程）
+  - `docs/ops/migration-workflow.md`（加表/加索引/逃生门流程）
 - harness: post ok? 「验证命令」全部人工执行完毕（`go build all` exit 0、两套单测 ok、G1–G9 实机）；
   `.harness` 的 `make agent-pre/agent-post` 仍未落地（Program R4）
 - 下一 Slice 建议: `parity-p0-3-money-tx-atomic`（P0-2 依赖它）

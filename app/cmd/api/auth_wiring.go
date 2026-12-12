@@ -5,10 +5,10 @@
 package main
 
 import (
+	"app/internal/auth"
 	"app/internal/delivery/http/middleware"
 	"app/internal/repository/postgres"
 	redisrepo "app/internal/repository/redis"
-	"app/internal/usecase"
 	"common/config"
 	jwtmanager "common/jwt"
 	"github.com/gin-gonic/gin"
@@ -18,7 +18,7 @@ import (
 
 // localAuthStack 本地认证装配结果。
 type localAuthStack struct {
-	Auth         *usecase.LocalAuthUsecase
+	Auth         *auth.LocalAuthUsecase
 	AccountGate  gin.HandlerFunc
 	VerifiedGate gin.HandlerFunc
 }
@@ -32,20 +32,20 @@ func buildLocalAuthStack(
 ) localAuthStack {
 	authRepo := postgres.NewAuthRepository(db)
 
-	var limiter usecase.AuthRateLimiter = usecase.NewMemoryAuthRateLimiter()
+	var limiter auth.AuthRateLimiter = auth.NewMemoryAuthRateLimiter()
 	if redisClient != nil {
 		limiter = redisrepo.NewAuthRateLimiter(redisClient)
 	}
 
-	localAuth := usecase.NewLocalAuthUsecase(
+	localAuth := auth.NewLocalAuthUsecase(
 		authRepo, // UserRepository
 		authRepo, // AuthTokenRepository
 		jwtMgr,
 		cfg.Auth,
 		cfg.AppEnv,
-		usecase.WithRateLimiter(limiter),
-		usecase.WithAuditRepository(authRepo),
-		usecase.WithEmailSender(usecase.LogEmailSender{}),
+		auth.WithRateLimiter(limiter),
+		auth.WithAuditRepository(authRepo),
+		auth.WithEmailSender(auth.LogEmailSender{}),
 	)
 
 	return localAuthStack{

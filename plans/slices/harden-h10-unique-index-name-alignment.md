@@ -81,8 +81,8 @@ gorm@v1.31.2/migrator/migrator.go:599-612  func (m Migrator) MigrateColumnUnique
   - `model/entity/im.go`
   - `migrations/20260924100000_rongcloud_im.{up,down}.sql`、新建一次 `migrations/2026*align_unique_index_names*.{up,down}.sql`
   - `app/internal/repository/postgres/im_repo.go`、`app/internal/repository/postgres/sql/im_schema.sql`（**IM DDL 的第二真相源，走 (A) 必改**）
-  - `docs/acceptance-records/2026-11-06-harden-h10-unique-index-name-alignment.md`
-  - `docs/placeholder-inventory.md`（追加式）、`plans/slices/harden-h10-unique-index-name-alignment.md`（**仅 Context Card**；Brief 正文不许改，有异议 `ask`）
+  - `docs/archive/acceptance/2026-11-06-harden-h10-unique-index-name-alignment.md`
+  - `docs/reference/placeholder-inventory.md`（追加式）、`plans/slices/harden-h10-unique-index-name-alignment.md`（**仅 Context Card**；Brief 正文不许改，有异议 `ask`）
 - 文件黑名单:
   - `model/entity/auth_user.go`、`model/entity/community.go`、`model/entity/payment.go`
   - `app/cmd/api/main.go`、`go.mod` / `go.sum` / `go.work`（h1/h2 锁区）
@@ -96,7 +96,7 @@ gorm@v1.31.2/migrator/migrator.go:599-612  func (m Migrator) MigrateColumnUnique
   - 启动日志计数：`(cd app && go run ./cmd/api) 2>&1 | grep -c 42704` → 期望 0（端口 **8081**，不得与主仓实例抢 :8080）
   - 唯一对象计数：`docker exec my_go_study_postgres psql -U postgres -d <scratch> -Atc "select indexname from pg_indexes where tablename in ('wys_im_store_group','wys_im_message_backup') order by 1;"`
   - 只读复核业务库（**不许改**）：`… -d my_go_study -Atc "select conname from pg_constraint where conrelid::regclass::text in ('wys_im_store_group','wys_im_message_backup');"`
-- 证据: `docs/acceptance-records/2026-11-06-harden-h10-unique-index-name-alignment.md`
+- 证据: `docs/archive/acceptance/2026-11-06-harden-h10-unique-index-name-alignment.md`
 
 ## 交给本 Slice 的他人踩坑（coordinator 转交，别重复交学费）
 
@@ -113,7 +113,7 @@ awk '/^DO \$\$/,/END \$\$;/' migrations/<你的>.up.sql | docker exec -i my_go_s
 ## Context Card — harden-h10-unique-index-name-alignment
 
 - status: **Degraded**（B 已落地实测通过；原目标「两侧同名」未达，路线 (A) 的 `DROP CONSTRAINT` 人批未发生、已发 ask 等转人批）
-- 已完成: 缺陷机理源码级定位（三个前提 + fail-fast 遮蔽推论）；8 处 `uniqueIndex` 全量定性（真 2 / 假 2 / 模板 1 套）；路线 (A)(B) 与陷阱 (C) 的代价核算；**落地路线 (B)**（`model/entity/im.go:67,77` `uniqueIndex`→`unique`，零 DDL/零迁移）；实测两种库形态 `grep -c 42704=0`、每列仅一条 `_key` 唯一对象；#2 遮蔽解除实测证实（PARTIAL 只修 #1 → 42704 挪到 `uni_wys_im_message_backup_message_uid`）；`make migrate-down`→`make migrate-up` 真跑过（scratch p10_it）；业务库 `my_go_study` 全程只读；build（`-tags http2legacy`）+ 定向测试绿。证据见 `docs/acceptance-records/2026-11-06-harden-h10-unique-index-name-alignment.md`
+- 已完成: 缺陷机理源码级定位（三个前提 + fail-fast 遮蔽推论）；8 处 `uniqueIndex` 全量定性（真 2 / 假 2 / 模板 1 套）；路线 (A)(B) 与陷阱 (C) 的代价核算；**落地路线 (B)**（`model/entity/im.go:67,77` `uniqueIndex`→`unique`，零 DDL/零迁移）；实测两种库形态 `grep -c 42704=0`、每列仅一条 `_key` 唯一对象；#2 遮蔽解除实测证实（PARTIAL 只修 #1 → 42704 挪到 `uni_wys_im_message_backup_message_uid`）；`make migrate-down`→`make migrate-up` 真跑过（scratch p10_it）；业务库 `my_go_study` 全程只读；build（`-tags http2legacy`）+ 定向测试绿。证据见 `docs/archive/acceptance/2026-11-06-harden-h10-unique-index-name-alignment.md`
 - 未做/Deferred: 路线 (A) 与「两侧同名」原目标 —— 待人批（`DROP CONSTRAINT` 人批**未发生**，本 worker 无批准权、未执行、未碰任何存量库对象）；走 A 还是 B 的决定已通过单独 `ask` 上报，待 coordinator 转人批；未动两份 DDL 真相源（走 A 才需同改）；`schemaboot.BestEffort` 吞错语义未改（h5 锁区）
 - 关键文件: `model/entity/im.go:67,77`、`app/internal/repository/postgres/im_repo.go:16-17,24,27-34`、`app/internal/repository/postgres/sql/im_schema.sql:41,48`、`migrations/20260924100000_rongcloud_im.up.sql:41,48`、`model/entity/payment.go:50`（模板）
 - harness: post ok? — 编译/定向测试 OK；`go -C app build ./cmd/api`（字面命令）在 HEAD 因 go1.27.3 + x/net v0.54.0（h2 依赖定版带入）断在 grpc `http2.TrailerPrefix`，`-tags http2legacy` 可过、未动 go.mod/go.sum/go.work；验收硬指标按 `grep -c 42704=0`（两形态）计，不靠 /health

@@ -19,5 +19,5 @@
 
 ## 4. Docs & verify
 
-- [x] 4.1 Update `docs/local-auth-postgres.md` for `users.user_id` and the request rule
+- [x] 4.1 Update `docs/architecture/local-auth-postgres.md` for `users.user_id` and the request rule
 - [x] 4.2 Smoke local: register without `user_id` → login returns `user_id` → profile/transaction with match succeeds → mismatch and missing `user_id` fail → refresh without `user_id` still works → logout with `user_id`

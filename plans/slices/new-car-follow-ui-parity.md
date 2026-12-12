@@ -29,7 +29,7 @@
   - （本仓）CONTEXT.md
   - plans/epics/new-car-follow.md
   - plans/slices/new-car-follow-ui-parity.md
-  - docs/acceptance-records/2026-09-23-new-car-follow-ui-parity.md
+  - docs/archive/acceptance/2026-09-23-new-car-follow-ui-parity.md
 - 文件黑名单:
   - internal/**（本 Slice 不改 BFF）
   - deal_invoice usecase / 成交审核 API
@@ -37,7 +37,7 @@
 - 验证命令:
   - （配对仓）`dart analyze` 触及包或 `flutter analyze` 限 `features/home`
   - 人证：对照成交页截图/真机并排
-- 证据: docs/acceptance-records/2026-09-23-new-car-follow-ui-parity.md
+- 证据: docs/archive/acceptance/2026-09-23-new-car-follow-ui-parity.md
 - Accept 模式: Partial（Flutter 人证为主；无 Go 机跑门槛）
 
 ## 对标要点（冻结）

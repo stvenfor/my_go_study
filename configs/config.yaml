@@ -171,7 +171,7 @@ scheduler:
     reconcile_enabled: false    # 需真实商户凭据才有意义，默认关
     reconcile_hour: 3           # 每天本地时区 03:00 对昨天
 
-# AI 小石头 SSE 生成流（与 Realtime WS 分离，见 docs/sse-streaming.md）
+# AI 小石头 SSE 生成流（与 Realtime WS 分离，见 docs/architecture/sse-streaming.md）
 sse:
   enabled: true
   provider: mock          # mock | openai_compatible

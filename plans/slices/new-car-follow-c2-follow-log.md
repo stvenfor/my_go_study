@@ -10,7 +10,7 @@
   - `GET/POST .../:file_id/logs`（SessionAuth；可见性与档案一致——C2 仍跟档案 owner 规则；店管放大等 C4）
   - 写流水事务：插 log；可选更新档案 `follow_level` / `next_follow_up_at` / `last_follow_at`；若改下次跟进则回写 `wys_store_customer.next_follow_up_at`
   - usecase 单测：倒序；写后 last_follow；非法级别拒绝；越权 404
-  - 文档：`docs/new-car-follow-api.md` 补 `/logs`
+  - 文档：`docs/domains/new-car-follow-api.md` 补 `/logs`
   - Flutter：详情页时间线列表 + 写一条跟进（正文必填；级别/下次跟进可选）
 - 不做:
   - 店管全店（→ C4）
@@ -33,8 +33,8 @@
   - internal/delivery/http/controller/new_car_follow_controller.go
   - internal/delivery/http/router/new_car_follow_routes.go
   - migrations/*new_car_follow*
-  - docs/new-car-follow-api.md
-  - docs/acceptance-records/2026-09-23-new-car-follow-c2.md
+  - docs/domains/new-car-follow-api.md
+  - docs/archive/acceptance/2026-09-23-new-car-follow-c2.md
   - CONTEXT.md
   - plans/epics/new-car-follow.md
   - plans/slices/new-car-follow-c2-follow-log.md
@@ -45,7 +45,7 @@
 - 验证命令:
   - go test ./internal/usecase/ -count=1 -run 'Follow|NewCarFollow'
   - make agent-pre（若已落地 check-brief）
-- 证据: docs/acceptance-records/2026-09-23-new-car-follow-c2.md
+- 证据: docs/archive/acceptance/2026-09-23-new-car-follow-c2.md
 - Accept 模式: Partial（Go 机跑 + Flutter 人证）
 
 ## Context Card — new-car-follow-c2-follow-log

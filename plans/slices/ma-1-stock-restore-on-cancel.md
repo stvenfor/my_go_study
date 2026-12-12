@@ -39,8 +39,8 @@
   - `app/internal/mall/*_test.go`（新增 + 修改）
   - `model/entity/mall.go`、`model/entity/aftersales.go`（仅 `WysMallStockLog`）
   - `migrations/20261125*__mall_stock_log.{up,down}.sql` + `app/internal/repository/postgres/sql/mall_schema.sql`（**两侧同名同形**）
-  - `docs/acceptance-records/2026-11-25-ma-1-stock-restore-on-cancel.md`
-  - `docs/placeholder-inventory.md`（追加式）
+  - `docs/archive/acceptance/2026-11-25-ma-1-stock-restore-on-cancel.md`
+  - `docs/reference/placeholder-inventory.md`（追加式）
   - `plans/slices/ma-1-stock-restore-on-cancel.md`（仅 Context Card）
 - 文件黑名单:
   - `app/internal/payment/**`、`app/internal/transaction/**`、`app/internal/usecase/**`
@@ -56,13 +56,13 @@
   - `GOTOOLCHAIN=local go build all`（默认 go1.27.3 下 exit 1 与本片无关，见 current.md 工具链节）
   - 迁移两侧同名复证：`make migrate-up` + `make migrate-down` + 两形态（migrate 建库 / `auto_migrate=true` 从零建），`grep -c 42704` 必须为 0、`pg_indexes` 零重复索引（h10 的硬口径）
   - 台账一致性 SQL（scratch 库）：`select sku_id, sum(delta) from wys_mall_stock_log group by sku_id;`
-- 证据: `docs/acceptance-records/2026-11-25-ma-1-stock-restore-on-cancel.md`
+- 证据: `docs/archive/acceptance/2026-11-25-ma-1-stock-restore-on-cancel.md`
 
 ## Context Card — ma-1-stock-restore-on-cancel
 
 - 已完成（2026-11-25）：同事务回补实体库存、回收已发兑换码（不可回收整单回滚）、
   扣减/回补两侧写 `wys_mall_stock_log`（biz 1/2）；幂等由 `LockOrderForSettle` 状态 CAS 保证。
-  证据：`docs/acceptance-records/2026-11-25-mall-aftersales-implementation.md`。
+  证据：`docs/archive/acceptance/2026-11-25-mall-aftersales-implementation.md`。
 - 未做/Deferred：IAP 退款显式拒绝；渠道退款 mock；兑换码「买家已知」争议态待人裁。
 - 关键文件:
   - `app/internal/mall/repo_postgres.go`（`CancelPaidOrder` / `PayOrderLocal` / `CancelUnpaidOrder`）

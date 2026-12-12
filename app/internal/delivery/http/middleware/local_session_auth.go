@@ -4,15 +4,15 @@ package middleware
 import (
 	"strings"
 
+	"app/internal/auth"
 	"app/internal/delivery/http/dto/response"
-	"app/internal/usecase"
 	pkgauth "common/auth"
 	jwtmanager "common/jwt"
 	"github.com/gin-gonic/gin"
 )
 
 // LocalSessionAuth 校验本地 access JWT 与 Redis device session；上下文键与 Supabase 路径一致。
-func LocalSessionAuth(jwtMgr *jwtmanager.Manager, sessionUC *usecase.DeviceSessionUsecase) gin.HandlerFunc {
+func LocalSessionAuth(jwtMgr *jwtmanager.Manager, sessionUC *auth.DeviceSessionUsecase) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token := bearerToken(c.GetHeader("Authorization"))
 		if token == "" {

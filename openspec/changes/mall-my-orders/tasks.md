@@ -3,7 +3,7 @@
 - [x] 1.1 Repository：按 `buyer_user_id` + 可选 `status` 分页查询订单，并批量加载对应 `order_item` 快照
 - [x] 1.2 Usecase：`ListOrders`（会话 user id、校验 status、组装列表行）；补一条用例测试（仅自己的单、status 过滤）
 - [x] 1.3 Controller + Router：`GET /api/v1/mall/orders`（注册在 `:order_id` 之前），`SuccessList` 响应；非法 status → 400
-- [x] 1.4 `docs/local-auth-postgres.md` 商城段补列表 API 一行说明
+- [x] 1.4 `docs/architecture/local-auth-postgres.md` 商城段补列表 API 一行说明
 
 ## 2. Flutter — 路由与入口（`my_ai_project`）
 

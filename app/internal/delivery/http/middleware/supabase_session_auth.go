@@ -4,8 +4,8 @@ package middleware
 import (
 	"strings"
 
+	"app/internal/auth"
 	"app/internal/delivery/http/dto/response"
-	"app/internal/usecase"
 	pkgauth "common/auth"
 	"common/config"
 	"github.com/gin-gonic/gin"
@@ -17,7 +17,7 @@ const (
 )
 
 // SupabaseSessionAuth 校验 Supabase JWT 与 Redis 中的唯一 mobile session。
-func SupabaseSessionAuth(cfg config.SupabaseConfig, sessionUC *usecase.DeviceSessionUsecase) gin.HandlerFunc {
+func SupabaseSessionAuth(cfg config.SupabaseConfig, sessionUC *auth.DeviceSessionUsecase) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token := bearerToken(c.GetHeader("Authorization"))
 		if token == "" {

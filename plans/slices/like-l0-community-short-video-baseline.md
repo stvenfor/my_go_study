@@ -20,7 +20,7 @@
   - `app/internal/short_video/*_test.go`
   - `app/internal/community/*_test.go`
   - `scripts/like-baseline.sh`（仅在现有工具不能复跑时新增）
-  - `docs/acceptance-records/2026-11-18-like-l0-community-short-video-baseline.md`
+  - `docs/archive/acceptance/2026-11-18-like-l0-community-short-video-baseline.md`
   - `plans/slices/like-l0-community-short-video-baseline.md`
 - 文件黑名单:
   - `app/internal/community/`、`app/internal/short_video/` 中非测试文件
@@ -29,7 +29,7 @@
   - `go -C app test ./internal/short_video ./internal/community -run 'Like|ShortVideo|Community' -count=1`
   - `LIKE_IT_DSN=postgres://<user>:<password>@<host>:<port>/like_l0_it?sslmode=disable go -C app test -tags=integration ./internal/short_video ./internal/community -run '^TestLikePostgresConcurrent$' -count=1 -v`（专用空库）
   - `LIKE_ALLOW_WRITE=1 LIKE_BASE_URL=... LIKE_AUTH_FILE=... LIKE_COMMUNITY_IDS=id1,id2,id3 LIKE_VIDEO_IDS=id1,id2,id3 ./scripts/like-baseline.sh`（隔离 API 和测试账号；每业务至少三个未点赞的测试内容，每轮使用独立账号）
-- 证据: `docs/acceptance-records/2026-11-18-like-l0-community-short-video-baseline.md`
+- 证据: `docs/archive/acceptance/2026-11-18-like-l0-community-short-video-baseline.md`
 
 ## 执行步骤
 - [x] 加真实 PostgreSQL 并发用例：两域分别验证重复点赞、重复取消、交错操作后明细与计数；社区动态额外验证 `heat`。

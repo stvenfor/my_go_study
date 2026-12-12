@@ -15,16 +15,16 @@
   - [ ] 对照证明：`APP_ENV=prod ./scripts/load-env.sh go -C app run ./cmd/api` 起来后 `curl http://127.0.0.1:8081/health` 200，且启动日志中无「使用基础 configs/config.yaml」回退行；并核对运行时值（`server.mode=release`、`database.sslmode=require`、`database.auto_migrate=false`）
   - [ ] `/metrics`：从局域网 IP 访问 `http://<本机LAN_IP>:8081/metrics` 被拒/不可达（人证 curl 输出）；从 `127.0.0.1` 仍可取（`make test-integration` 不需要它，但 `deploy/observability/alerts.yml` 的 4 条 payment 规则依赖 Prometheus 抓本机口 —— 收口后必须仍然抓得到）
   - [ ] 现有单测不回归：`go -C app test ./internal/delivery/http/... -count=1`、`common` 配置测试
-  - [ ] `docs/observability-lan.md` 与 `docs/startup-guide.md` 同步更正（否则文档继续教人踩同一个坑）
+  - [ ] `docs/ops/observability-lan.md` 与 `docs/ops/startup-guide.md` 同步更正（否则文档继续教人踩同一个坑）
   - [ ] 状态词：若 `APP_ENV=production` 归一化后仍依赖人手工提供 env 文件，写 **Degraded** 并列残留，不许写 Migrated
 - 文件白名单:
   - `configs/`
   - `common/config/config.go`（仅环境名解析与缺失文件处理）
   - `app/internal/delivery/http/router/router.go`（仅 `/metrics` 挂载段）
   - `docker/docker-compose.lan.yml`、`docker/docker-compose.yml`、`Makefile` 中 `lan-up` 端口映射段
-  - `docs/observability-lan.md`、`docs/startup-guide.md`、`docs/lan-backend-host.md`
-  - `docs/placeholder-inventory.md`（追加式）
-  - `docs/acceptance-records/2026-11-05-harden-h7-prod-bootability.md`
+  - `docs/ops/observability-lan.md`、`docs/ops/startup-guide.md`、`docs/ops/lan-backend-host.md`
+  - `docs/reference/placeholder-inventory.md`（追加式）
+  - `docs/archive/acceptance/2026-11-05-harden-h7-prod-bootability.md`
   - `plans/slices/harden-h7-prod-bootability.md`（仅 Context Card）
 - 文件黑名单:
   - `app/internal/delivery/http/controller/**`（h4 独占）
@@ -36,13 +36,13 @@
   - `APP_ENV=production ./scripts/load-env.sh go -C app run ./cmd/api`（应失败或明确加载 prod，不得静默 debug）
   - `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/metrics` → 200；`curl -s -o /dev/null -w '%{http_code}' http://<LAN_IP>:8081/metrics` → 非 200
   - `go build all`
-- 证据: `docs/acceptance-records/2026-11-05-harden-h7-prod-bootability.md`
+- 证据: `docs/archive/acceptance/2026-11-05-harden-h7-prod-bootability.md`
 
 ## Context Card — harden-h7-prod-bootability
 - 已完成:
   - ① `common/config/config.go`：`production`→`prod` 归一化；正式/未知/拼错环境缺覆盖文件拒绝启动并点名文件；保留既有 lab 回退（P0-1 / `TestLoadSchemaGateDefaults`）
   - ② `router.go` `/metrics` 守卫：loopback 放行、LAN 403、`METRICS_ALLOW_CIDRS` 放行 Docker 内网 Prometheus；compose 注入默认网段
-  - ③ 文档 4 份同步；证据 `docs/acceptance-records/2026-11-05-harden-h7-prod-bootability.md`；新增 2 份单测
+  - ③ 文档 4 份同步；证据 `docs/archive/acceptance/2026-11-05-harden-h7-prod-bootability.md`；新增 2 份单测
   - 机证：go1.26.4 `go build all` + 全量 test 全绿；真二进制负例（tempdir 缺 prod 覆盖）明确失败；`APP_ENV=prod|production` 真实启动 `/health` 200、无回退行、release 模式（`[GIN-debug]` 0 行）；`/metrics` 127.0.0.1=200 / LAN=403 人证
 - 未做/Deferred:
   - 完整 `make lan-up` + Prometheus Targets=UP 端到端人证（同名容器在跑、缺 `.env.lan`，未授权不新建）→ 以网段实测 + 单测 + compose render 替代

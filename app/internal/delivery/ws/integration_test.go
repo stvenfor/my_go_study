@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"app/internal/realtime"
 	redisrepo "app/internal/repository/redis"
-	"app/internal/usecase"
 	"common/config"
 	"github.com/gorilla/websocket"
 	"github.com/redis/go-redis/v9"
@@ -31,8 +31,8 @@ func TestWSAuthFlowLive(t *testing.T) {
 		},
 	}
 	repo := redisrepo.NewWSTicketRepository(client)
-	ticketUC := usecase.NewRealtimeTicketUsecase(repo, cfg)
-	out, err := ticketUC.Issue(ctx, usecase.RealtimeTicketInput{
+	ticketUC := realtime.NewTicketUsecase(repo, cfg)
+	out, err := ticketUC.Issue(ctx, realtime.TicketInput{
 		UserID:   "live-ws-user",
 		Platform: "test",
 		ConnID:   "conn_live",

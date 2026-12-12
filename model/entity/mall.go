@@ -50,7 +50,7 @@ const (
 	// MallPointsPerYuan 商城积分兑换率：多少积分折 1 元现金（口径②）。
 	// 默认 100 即 100 积分 = 1 元 = 100 分，故 1 积分 = 1 分，整除无余数。
 	// 它是全仓积分→现金折算的唯一口径来源；改它会改变所有「展示原价」的派生值，
-	// 必须同步重刷存量 wys_mall_sku 的 price / price_points，见 docs/mall-mixed-payment.md。
+	// 必须同步重刷存量 wys_mall_sku 的 price / price_points，见 docs/domains/mall-mixed-payment.md。
 	MallPointsPerYuan int64 = 100
 
 	PermMallCatalogWrite = "mall.catalog.write"

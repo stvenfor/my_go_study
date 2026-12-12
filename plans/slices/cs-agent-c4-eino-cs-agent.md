@@ -10,7 +10,7 @@
   - 客服 System 指令 + Tools：至少「交易搜索」Tool（有 C3 则调 ES 搜索；无则 stub）
   - 流式复用小石头 SSE 帧；SessionAuth
   - 无 API Key → mock 流（对齐现有 sse 行为）
-  - 配置开关；文档 `docs/cs-agent-eino.md`
+  - 配置开关；文档 `docs/domains/cs-agent-eino.md`
   - 最小 `go test` mock 路径
 - 不做:
   - 替换 `/api/v1/sse/completions`
@@ -33,7 +33,7 @@
   - internal/delivery/http/router/
   - internal/delivery/http/dto/
   - internal/repository/（agent 适配）
-  - docs/cs-agent-eino.md
+  - docs/domains/cs-agent-eino.md
   - plans/slices/cs-agent-c4-eino-cs-agent.md
 - 文件黑名单:
   - 破坏小石头 completions 契约的改动
@@ -41,7 +41,7 @@
 - 验证命令:
   - go build ./cmd/api
   - go test ./internal/usecase/ -count=1 -run 'CsAgent|CSAgent|CustomerService'
-- 证据: docs/acceptance-records/YYYY-MM-DD-cs-agent-c4-eino-cs-agent.md
+- 证据: docs/archive/acceptance/YYYY-MM-DD-cs-agent-c4-eino-cs-agent.md
 - Accept 模式: Partial
 
 ## Context Card — cs-agent-c4-eino-cs-agent

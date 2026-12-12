@@ -11,12 +11,13 @@ import (
 
 	"app/internal/delivery/http/controller"
 	"app/internal/delivery/http/middleware"
-	"app/internal/usecase"
 	"common/config"
 	jwtmanager "common/jwt"
 	"core/rongcloud"
 	"model/repository"
 
+	"app/internal/auth"
+	"app/internal/im"
 	"github.com/gin-gonic/gin"
 )
 
@@ -40,7 +41,7 @@ func TestImSessionAuthenticationAndUpstreamErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sessions := usecase.NewDeviceSessionUsecase(imTestSessionReader{sessions: map[string]*repository.DeviceSession{
+	sessions := auth.NewDeviceSessionUsecase(imTestSessionReader{sessions: map[string]*repository.DeviceSession{
 		ownID:  {SessionID: "own-session", DeviceID: "own-device"},
 		peerID: {SessionID: "peer-session", DeviceID: "peer-device"},
 	}}, config.AuthConfig{}, "dev")
@@ -74,7 +75,7 @@ func TestImSessionAuthenticationAndUpstreamErrors(t *testing.T) {
 				AppKey: tc.key, AppSecret: "fake-secret", APIBaseURL: upstream.URL, HTTPClient: upstream.Client(),
 			})
 			r := gin.New()
-			registerImRoutes(r.Group("/api/v1"), auth, controller.NewImController(usecase.NewImSessionUsecase(client, nil), nil, nil, nil), nil)
+			registerImRoutes(r.Group("/api/v1"), auth, controller.NewImController(im.NewImSessionUsecase(client, nil), nil, nil, nil), nil)
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/im/session?userId="+peerID,
 				strings.NewReader(`{"user_id":"`+peerID+`","userId":"`+peerID+`"}`))
 			req.Header.Set("Content-Type", "application/json")
@@ -88,7 +89,7 @@ func TestImSessionAuthenticationAndUpstreamErrors(t *testing.T) {
 
 			var envelope struct {
 				Code int
-				Data usecase.ImSessionOutput
+				Data im.ImSessionOutput
 			}
 			if err := json.Unmarshal(res.Body.Bytes(), &envelope); err != nil {
 				t.Fatal("response is not a project envelope")

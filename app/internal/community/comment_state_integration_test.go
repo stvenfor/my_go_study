@@ -35,7 +35,7 @@ func createUnifiedReply(t *testing.T, repo *PostgresRepository, subjectID, targe
 	row, err := repo.CreateUnifiedComment(ctxBg(), CommentCreateInput{
 		SubjectID: subjectID, TargetType: entity.CommentTargetPost, TargetID: targetID,
 		AuthorID: author, Content: content, ClientMsgID: uuid.NewString(),
-		RootID:   &rootID, ReplyToID: &replyToID,
+		RootID: &rootID, ReplyToID: &replyToID,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -6,7 +6,7 @@ import (
 
 	"app/internal/delivery/http/dto/response"
 	"app/internal/delivery/http/middleware"
-	"app/internal/usecase"
+	"app/internal/push"
 	"common/logger"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
@@ -14,10 +14,10 @@ import (
 
 // JPushController 极光设备登记与调试下发。
 type JPushController struct {
-	uc *usecase.JPushUsecase
+	uc *push.JPushUsecase
 }
 
-func NewJPushController(uc *usecase.JPushUsecase) *JPushController {
+func NewJPushController(uc *push.JPushUsecase) *JPushController {
 	return &JPushController{uc: uc}
 }
 
@@ -51,7 +51,7 @@ func (ctrl *JPushController) RegisterDevice(c *gin.Context) {
 		deviceID = "default"
 	}
 	// 越权防护：忽略客户端 alias，强制绑定会话用户（h4 验收口径）。
-	out, err := ctrl.uc.RegisterDevice(c.Request.Context(), usecase.RegisterDeviceInput{
+	out, err := ctrl.uc.RegisterDevice(c.Request.Context(), push.RegisterDeviceInput{
 		UserID:         user.ID,
 		DeviceID:       deviceID,
 		Platform:       body.Platform,
@@ -110,7 +110,7 @@ func (ctrl *JPushController) Send(c *gin.Context) {
 			zap.Int("ignored_registration_ids", len(body.RegistrationIDs)))
 	}
 	// 目标锁定会话用户：alias 取 user.ID（与 RegisterDevice 一致），不下发 registration_ids。
-	out, err := ctrl.uc.Send(c.Request.Context(), usecase.SendInput{
+	out, err := ctrl.uc.Send(c.Request.Context(), push.SendInput{
 		UserID:          user.ID,
 		Alias:           user.ID,
 		RegistrationIDs: nil,

@@ -9,7 +9,7 @@ tmp/
 
 # Logs（运行日志产物；勿用裸 logs/ —— 它会命中任意深度名为 logs 的目录，
 #       曾把 Go 源码包 thunder/logs/logs.go 误排除在跟踪之外，见
-#       docs/acceptance-records/2026-11-05-harden-h1-repo-hygiene.md）
+#       docs/archive/acceptance/2026-11-05-harden-h1-repo-hygiene.md）
 /logs/
 *.log
 
@@ -38,6 +38,9 @@ coverage.*
 # 但 `go -C app build ./cmd/worker` 等就地编译会在 app/ 下产出同名无扩展名可执行文件。
 # 只点名 app/worker，勿写 app/api —— 那是 proto/gen 源码目录，会被误忽略。
 app/worker
+
+# 临时草稿（不再入库；已完结的 spec 归档在 docs/archive/specs/）
+.scratch/
 
 # Python (feishu_doc_sync 等脚本)
 __pycache__/

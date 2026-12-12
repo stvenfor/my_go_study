@@ -1,7 +1,7 @@
 # Epic — xhs-parity-p1-observability（可观测与排障）
 
 > Program: [`plans/2026-11-03-xhs-parity-program.md`](../2026-11-03-xhs-parity-program.md)
-> 差距来源: [`docs/xhs-benchmark-gap-analysis.md`](../docs/xhs-benchmark-gap-analysis.md) §4.1–§4.7、§5.5（PII）、§5.6、§6（站内信）、§7-P1
+> 差距来源: [`docs/archive/analysis/xhs-benchmark-gap-analysis.md`](../../docs/archive/analysis/xhs-benchmark-gap-analysis.md) §4.1–§4.7、§5.5（PII）、§5.6、§6（站内信）、§7-P1
 > Brief 状态：**尚未落盘**（`plans/slices/parity-p1-*.md` 由 planner 在执行前按本文各节生成）
 
 ## 差距表
@@ -83,7 +83,7 @@
 ### P1-6 `parity-p1-6-openapi-contract`
 **任务**：产出 `docs/api/openapi.yaml`（146 路由，起点用 `project-detail.md` §7 的清单）；两套响应信封与 10 个业务码（含 10021/10022/10023/10024）显式建模；`spectral` lint 进 CI；proto 侧引入 `buf`（替换手写 `Makefile:17-24`）+ `buf breaking`  against main；WS 6 种入站帧与 64KB/32-buffer 限制、SSE 帧格式补进契约文档。
 **验收**
-- [ ] openapi 校验通过；与真实路由**逐条 diff**：`docs/project-detail.md` §7.1 的 146 条中不允许有「文档有代码无」或「代码有文档无」。
+- [ ] openapi 校验通过；与真实路由**逐条 diff**：`docs/architecture/project-detail.md` §7.1 的 146 条中不允许有「文档有代码无」或「代码有文档无」。
 - [ ] 一次故意改坏响应字段名 → CI breaking 检查报错（证明门禁有效）。
 - [ ] `make proto` 与 `buf generate` 产物一致（无漂移）；Flutter 侧 `commons/network` stub 同步方式在文档写明（跨仓，遵守 Q8）。
 - [ ] `/api/v1/transactions/search` 的「路由无条件注册、无 ES 时 503」契约写明（避免读成 404，`project-detail.md` C3）。

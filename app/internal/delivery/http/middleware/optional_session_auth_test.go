@@ -10,9 +10,9 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"common/config"
 	jwtmanager "common/jwt"
+	"github.com/gin-gonic/gin"
 )
 
 type fakeAccountChecker struct{ deny map[string]bool }

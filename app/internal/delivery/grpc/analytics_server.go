@@ -4,8 +4,8 @@ import (
 	"context"
 
 	analyticsv1 "app/api/gen/go/analytics/v1"
+	"app/internal/analytics"
 	grpcauth "app/internal/delivery/grpc/interceptor"
-	"app/internal/usecase"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"model/entity"
@@ -14,11 +14,11 @@ import (
 // AnalyticsServer 实现 AnalyticsService。
 type AnalyticsServer struct {
 	analyticsv1.UnimplementedAnalyticsServiceServer
-	uc *usecase.AnalyticsUsecase
+	uc *analytics.AnalyticsUsecase
 }
 
 // NewAnalyticsServer 创建服务。
-func NewAnalyticsServer(uc *usecase.AnalyticsUsecase) *AnalyticsServer {
+func NewAnalyticsServer(uc *analytics.AnalyticsUsecase) *AnalyticsServer {
 	return &AnalyticsServer{uc: uc}
 }
 

@@ -16,7 +16,7 @@
 | 6 | 金额口径是**三套**（更正：不是两套）：①整数分 `int64`（`payment.go:53,82,84`、`membership.go:48,63`）②decimal-as-string `Amount string` + `numeric(10,2)`（`mall.go:255,281,308,346`）③`float64`（`transaction.go:16,28,36`、`transaction_record.go:14`、`used_car_order.go:138,180`、`auto_finance.go:52,60-70`）。且 `transactions.amount` / `transaction_records.amount` 在 DB 侧是**裸 `numeric`（无精度无标度）**，能收 float 累加残值；全链路**没有任何一处 `Round(_,2)`** | `migrations/20260923167500_align_gorm_only_schema.up.sql:35-58`、`app/internal/delivery/http/dto/request/transaction_request.go:8,17` → `handler.go:171,232` → `repo_postgres.go:90,124-125` / `repo_supabase.go:137,174` / `repo_es.go:93`、`app/internal/used_car/handler.go:94` |
 | 7 | 环境名口径不一致：`configs/config.prod.yaml` **存在且正确**，但 `APP_ENV=production` 找不到 `config.production.yaml` 时只 `log.Printf` 就**静默回退基础 `config.yaml`（`mode: debug`、`sslmode: disable`）**；代码侧 `IsLabAppEnv`/`NoDDLAppEnv` 却同时认 `prod` 和 `production`。`/metrics` 无鉴权且 `lan-up` 把它映射到局域网 | `common/config/config.go:844-852`、`configs/config.yaml:5,22`、`common/config/config.go:342-361`、`app/internal/delivery/http/router/router.go:65-66` |
 | 8 | harness 机检 `agent-pre/agent-post/agent-check-boundary` 在 Makefile 里 0 命中（program R4 未解） | `grep Makefile` |
-| 9 | P0-2 留的 7 条残留：F1 Flutter 未接 `status=pending`（渠道支付在 App 上等于坏）、F2 membership 无 `RegisterSettler`、F3 对账缺 `local_missing`、F4 商城 IAP 假成功、F5 `unifiedorder` 响应未验签、F6 真实 T+1 未实弹、F7 核销后不通知 | `docs/acceptance-records/2026-11-04-parity-p0-2-payment-notify-ledger.md` §七 |
+| 9 | P0-2 留的 7 条残留：F1 Flutter 未接 `status=pending`（渠道支付在 App 上等于坏）、F2 membership 无 `RegisterSettler`、F3 对账缺 `local_missing`、F4 商城 IAP 假成功、F5 `unifiedorder` 响应未验签、F6 真实 T+1 未实弹、F7 核销后不通知 | `docs/archive/acceptance/2026-11-04-parity-p0-2-payment-notify-ledger.md` §七 |
 | 10 | 客服 RAG 管线 **5 个文件零测试**（chunker / embedding 适配 / ES 向量存储 / indexer / retriever），而它已挂进 `/api/v1/cs-agent/chat` 的检索路径 | `ls app/internal/rag/`（无 `_test.go`）、`app/internal/usecase/cs_agent_usecase.go` |
 
 > 第 10 条**未排入本 Program 的任何 Slice**：它属于「功能正确性」而非「地基」，建议并入 `xhs-parity` P1 观测/测试线或另立 `harden-h9-rag-tests`。列在这里是为了不被静默丢弃（`.harness/rules/no-silent-accept.md`）。
@@ -63,7 +63,7 @@
 | `app/internal/delivery/worker/handler.go` | h5 | 只有 h5 |
 | `app/internal/{payment,membership}` | h8 | 只有 h8 |
 | `app/internal/transaction/**`、`model/entity/transaction.go`、`migrations/` | h6b 独占（h6 只读） | 只有 h6b 写；h6 若发现要改代码 = 越界 |
-| `docs/placeholder-inventory.md` | h4/h5/h6/h6b/h7/h8 各自登记条目 | **追加式改动**，按顺序合，勿整文件重写 |
+| `docs/reference/placeholder-inventory.md` | h4/h5/h6/h6b/h7/h8 各自登记条目 | **追加式改动**，按顺序合，勿整文件重写 |
 
 ## 决策门（需人批，编排不得自决）
 

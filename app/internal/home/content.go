@@ -45,10 +45,10 @@ type HomeRankItem struct {
 
 // HomeSearchMeta 搜索页静态文案 + 各热榜 tab 的默认分类榜单。
 type HomeSearchMeta struct {
-	History    []string                 `json:"history"`
-	Discovery  []string                 `json:"discovery"`
-	FilterTags []string                 `json:"filter_tags"`
-	RankTabs   []string                 `json:"rank_tabs"`
+	History    []string                  `json:"history"`
+	Discovery  []string                  `json:"discovery"`
+	FilterTags []string                  `json:"filter_tags"`
+	RankTabs   []string                  `json:"rank_tabs"`
 	RankItems  map[string][]HomeRankItem `json:"rank_items"`
 }
 

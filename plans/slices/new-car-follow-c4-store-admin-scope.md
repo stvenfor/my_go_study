@@ -28,9 +28,9 @@
   - internal/domain/repository/new_car_follow_repository.go
   - internal/repository/postgres/new_car_follow_repo.go
   - internal/delivery/http/controller/new_car_follow_controller.go
-  - docs/new-car-follow-api.md
+  - docs/domains/new-car-follow-api.md
   - docs/adr/*new-car-follow*（可补一条可见性）
-  - docs/acceptance-records/2026-09-23-new-car-follow-c4.md
+  - docs/archive/acceptance/2026-09-23-new-car-follow-c4.md
   - CONTEXT.md
   - plans/epics/new-car-follow.md
   - plans/slices/new-car-follow-c4-store-admin-scope.md
@@ -40,7 +40,7 @@
   - supabase/**
 - 验证命令:
   - go test ./internal/usecase/ -count=1 -run 'Follow|NewCarFollow'
-- 证据: docs/acceptance-records/2026-09-23-new-car-follow-c4.md
+- 证据: docs/archive/acceptance/2026-09-23-new-car-follow-c4.md
 - Accept 模式: Partial（Go 机跑 + 店管账号人证）
 
 ## 架构裁决

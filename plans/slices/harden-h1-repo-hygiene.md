@@ -28,7 +28,7 @@
 - 文件白名单:
   - `.gitignore`
   - `scripts/`（新增机检脚本）
-  - `docs/acceptance-records/2026-11-05-harden-h1-repo-hygiene.md`
+  - `docs/archive/acceptance/2026-11-05-harden-h1-repo-hygiene.md`
   - `plans/slices/harden-h1-repo-hygiene.md`（仅 Context Card）
 - 文件黑名单:
   - `app/**`、`core/**`、`model/**`、`common/**` 下任何 `.go`
@@ -40,7 +40,7 @@
   - `git check-ignore -v app/worker`
   - `T=$(mktemp -d) && git archive HEAD | tar -x -C "$T" && (cd "$T" && printf 'go 1.25.0\n\nuse (\n\t./common\n\t./core\n\t./model\n\t./app\n\t./thunder\n)\n' > go.work && go build all); echo exit=$?   # 严格复现：只用跟踪文件；临时目录用 mktemp -d 且**不要 rm -rf**（本机 rm -rf 每次弹高风险审批，会把你锁死）`
   - `git status --short`（未跟踪项应为 0，或仅人明确保留的）
-- 证据: `docs/acceptance-records/2026-11-05-harden-h1-repo-hygiene.md`
+- 证据: `docs/archive/acceptance/2026-11-05-harden-h1-repo-hygiene.md`
 
 ## 决策门（2026-11-06 已批，不再阻塞）
 1. `app/worker` 39MB 二进制 → **只 ignore，不删除**（人已批）。产物仍留在工作区，Brief 里必须写清「未删除」这一事实，不许含糊成「已处理」。

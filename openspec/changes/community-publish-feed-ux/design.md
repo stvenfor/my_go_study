@@ -1,6 +1,6 @@
 ## Context
 
-See `proposal.md` — Why. Related in-progress change `community-publish-media-picker` landed single-pick album/camera; feed already uses a 3×3 grid but cells may letterbox; convention uses a plain `AlertDialog`; topic page is a basic `ListTile` list. Publish still uses `image_picker` single pick via `ImagePickerUtils`. Backend publish remains `media_type` + default remote URLs (`docs/community-posts-api.md`).
+See `proposal.md` — Why. Related in-progress change `community-publish-media-picker` landed single-pick album/camera; feed already uses a 3×3 grid but cells may letterbox; convention uses a plain `AlertDialog`; topic page is a basic `ListTile` list. Publish still uses `image_picker` single pick via `ImagePickerUtils`. Backend publish remains `media_type` + default remote URLs (`docs/domains/community-posts-api.md`).
 
 ## Goals / Non-Goals
 

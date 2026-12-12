@@ -25,5 +25,5 @@
 
 - **Flutter**（`my_ai_project/features/community`）：发布页 / PublishViewModel；复用或接入已有 `image_picker`（根工程 / `module_utils`）
 - **权限**：iOS/Android 相册与相机 Info.plist / Manifest 文案（若尚未覆盖社区入口）
-- **Go BFF**：无 API / 表结构变更；继续 `docs/community-posts-api.md` 默认媒体行为
+- **Go BFF**：无 API / 表结构变更；继续 `docs/domains/community-posts-api.md` 默认媒体行为
 - **OpenSpec 根**：本仓库 `my_go_study`；实现跨仓时以本 change 为契约，改 Flutter 在兄弟仓执行

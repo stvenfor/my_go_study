@@ -1,9 +1,9 @@
 # Program — 双仓深度精简 Round-2
 
 - 日期：2026-09-23
-- 前置：R1 `docs/simplify-reports/`
+- 前置：R1 `docs/archive/simplify-r1/`
 - Epic：`plans/epics/dual-deep-simplify-r2.md`
-- 报告：`docs/simplify-reports-r2/`
+- 报告：`docs/archive/simplify-r2/`
 
 ## 放松（相对 R1）
 

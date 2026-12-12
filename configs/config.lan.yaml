@@ -1,5 +1,5 @@
 # config.lan.yaml — 本机局域网后端（本地 Auth + Postgres + 局域网暴露）。
-# 真实 IP / 白名单见 .env.lan；详见 docs/lan-backend-host.md · docs/local-auth-postgres.md
+# 真实 IP / 白名单见 .env.lan；详见 docs/ops/lan-backend-host.md · docs/architecture/local-auth-postgres.md
 
 database:
   # compose 里 DDL 交一次性 migrate 服务（parity-p0-1），API/Worker 启动零建表。

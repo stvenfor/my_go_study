@@ -31,7 +31,7 @@
 - Target entry: `entity/mall.go` 新增 `MallPointsPerYuan` 常量 + `PointsValueFen(points int64) int64` 折算函数
 - **本轮 ONLY**（4 项，全做完才算可验收）:
   1. **兑换率唯一来源**：`model/entity/mall.go` 加 `MallPointsPerYuan int64 = 100` 与 `PointsValueFen`。要求：整除路径无余数；若将来率不整除 100，函数内必须显式取整方向并注释「余数归商家还是归顾客」——写进函数注释，不许散在各调用点各自折算。
-  2. **口径落文档**：新建 `docs/mall-mixed-payment.md`：① 两个字段各自语义（`price` = 抵扣后应付现金，非原价）② 算式 `原价(分) = price 的分数 + PointsValueFen(price_points)` ③ 真实算例（sku 37：应付 ¥9.90 + 50 积分 ⇒ 折合原价 ¥10.40）④ 店员录入约定（先定原价与想抵的积分，再反填 `price = 原价 − 抵扣价值`）⑤ 改兑换率必须重刷存量价的风险声明 ⑥ 与 `payment_mode` 派生关系。
+  2. **口径落文档**：新建 `docs/domains/mall-mixed-payment.md`：① 两个字段各自语义（`price` = 抵扣后应付现金，非原价）② 算式 `原价(分) = price 的分数 + PointsValueFen(price_points)` ③ 真实算例（sku 37：应付 ¥9.90 + 50 积分 ⇒ 折合原价 ¥10.40）④ 店员录入约定（先定原价与想抵的积分，再反填 `price = 原价 − 抵扣价值`）⑤ 改兑换率必须重刷存量价的风险声明 ⑥ 与 `payment_mode` 派生关系。
   3. **不变量测试**（`app/internal/mall/service_test.go` 或新 `_test.go`）：Mixed 单实付现金（分）== `price` 分数 × qty；实扣积分 == `price_points` × qty；`实付现金 + PointsValueFen(实扣积分) == 展示原价`；退款对称（`:773` 退积分 == 实扣，现金退款 == 实付），**且不存在任何路径让同一分既收现金又扣积分**。
   4. **存量一行裁定**：默认**不动数据**。若人判 `9.90` 是误填的原价，则出一条 `migrations/` 把 `sku_id=37` 的 `price` 改为 `9.40`（= 9.90 − 0.50），`.down.sql` 还原为 `9.90`；若人判它已符合 ②，则本项只写进文档、零迁移。**未经人裁定不得改这行数据。**
 - 不做:
@@ -41,24 +41,24 @@
   - 兑换率**不进配置文件**：进配置会让存量 `price` 语义随运行时漂移，属资损面
   - 不动 `transactions` 单位（h6b 锁区）、不动 `schemaboot` / 唯一索引名（h5 / h10 锁区）
   - 不顺手给 `normalizeMoney`（`service.go:816`）加校验（h6 残留第 5 条，另开 Slice）
-  - 不改任何 JSON 字段名；若要前端展示「折合原价」，先出跨仓 Brief（`docs/coding-playbook-dual-repo.md`）
+  - 不改任何 JSON 字段名；若要前端展示「折合原价」，先出跨仓 Brief（`docs/guides/coding-playbook-dual-repo.md`）
 - 验收:
   - [ ] `PointsValueFen` 是仓库内**唯一**积分→现金折算入口（`grep` 证明没有第二处手写 `/100`、`*100`）
-  - [ ] `docs/mall-mixed-payment.md` 存在且含上述 6 点；算例数字与库内真实行一致
+  - [ ] `docs/domains/mall-mixed-payment.md` 存在且含上述 6 点；算例数字与库内真实行一致
   - [ ] 不变量测试覆盖「现金分 + 积分折算分 == 原价分」，余数恒为 0（在 100/元 下）并有测试证明
   - [ ] 退款对称测试存在且通过：退现金 == 实付现金、退积分 == 实扣积分
   - [ ] 存量处置有据：要么「零迁移 + 人已裁定」的书面记录，要么迁移文件 + `make migrate-up`/`migrate-down` **实跑输出**（`.down.sql` 必须真能还原；勿再靠 `auto_migrate` 成功与否或 health 绿判断，h10 已证明 42704 会被 `BestEffort` 吞掉）
-  - [ ] `docs/placeholder-inventory.md` 追加本轮残留（如「店员录入无口径校验，仅靠文档约束」「兑换率仍是常量、改率需人工重刷」）
+  - [ ] `docs/reference/placeholder-inventory.md` 追加本轮残留（如「店员录入无口径校验，仅靠文档约束」「兑换率仍是常量、改率需人工重刷」）
   - [ ] 状态词只允许 Migrated / Degraded / Placeholder / Deferred / Partial；本轮只改后端 → **Partial**
   - [ ] **与 ADR-0008 的关系必须写准**（本轮验收新增，我已复核过一处偏差）：不许写成「② 正是 ADR-0008 所规定的」——0008 白纸黑字 **Rejected: "points offset N yuan"**，而 ② 接受的恰恰是这个模型（只是接受在**定价/展示层**、拒绝仍在**结算层**）。正确表述见 `docs/adr/0019-…`：结算两腿并列互不净额 = 继承 0008；兑换率折算与展示原价 = 取代 0008 的那条 Rejected
   - [ ] **必须明写「本轮之后顾客可见价格零变化」**：后端没在 offer/detail 出参加「折合原价 / 已抵 ¥x」，所以买家侧数字与改口径前完全一致；要让抵扣可感知需跨仓 Brief。这条不许被「已落地口径」的说法盖过去
 - 文件白名单:
   - `model/entity/mall.go`（新增常量与折算函数）
   - `app/internal/mall/service.go`（**仅限**调用折算函数/注释口径；不得改结算算式）、`app/internal/mall/service_test.go`、`app/internal/mall/*_test.go`
-  - `docs/mall-mixed-payment.md`（新建）
+  - `docs/domains/mall-mixed-payment.md`（新建）
   - `migrations/`（仅当人裁定要改 sku 37；必须 `make migrate-up/down` 实跑）
-  - `docs/acceptance-records/2026-11-06-harden-h9-mall-mixed-payment-deduction.md`
-  - `docs/placeholder-inventory.md`（追加式）
+  - `docs/archive/acceptance/2026-11-06-harden-h9-mall-mixed-payment-deduction.md`
+  - `docs/reference/placeholder-inventory.md`（追加式）
   - `plans/slices/harden-h9-mall-mixed-payment-deduction.md`（仅 Context Card）
 - 文件黑名单:
   - `app/cmd/api/main.go`、`app/internal/delivery/http/router/**`
@@ -74,7 +74,7 @@
   - 存量复核（只读，业务库允许 SELECT）：`docker exec my_go_study_postgres psql -U postgres -d my_go_study -Atc "select sku_id,price,price_points from wys_mall_sku where price::numeric>0 and price_points>0;"`
   - 集成测试（若写）连 scratch 库 `p09_it`（`P03_PG_DBNAME`），**绝不连业务库 `my_go_study`**
   - 若出迁移：`make migrate-up` + `make migrate-down` 真实输出贴进证据
-- 证据: `docs/acceptance-records/2026-11-06-harden-h9-mall-mixed-payment-deduction.md`
+- 证据: `docs/archive/acceptance/2026-11-06-harden-h9-mall-mixed-payment-deduction.md`
 
 ## 遗留决策（不阻塞动工，但验收时要人签字）
 
@@ -87,9 +87,9 @@
   - `model/entity/mall.go`：`MallPointsPerYuan=100` + `PointsValueFen`（全仓唯一积分→现金折算入口，注释写清取整方向 / 余数归属）。
   - `app/internal/mall/service.go`：**仅注释口径**；支付 / 结算 / 退款主路径零改动（`git diff` 为纯新增行，无删除）。
   - `app/internal/mall/service_mixed_payment_test.go`：实付现金 / 实扣积分 / 展示原价 / 退款对称 / 无双重计费五类不变量，单测全绿。
-  - `docs/mall-mixed-payment.md`：两字段语义、原价算式、`sku_id=37` 算例、店员录入约定、改率风险、与 `payment_mode` 的派生关系。
-  - 本文件 Context Card、`docs/acceptance-records/2026-11-06-harden-h9-mall-mixed-payment-deduction.md`、
-    `docs/placeholder-inventory.md`（追加式）。
+  - `docs/domains/mall-mixed-payment.md`：两字段语义、原价算式、`sku_id=37` 算例、店员录入约定、改率风险、与 `payment_mode` 的派生关系。
+  - 本文件 Context Card、`docs/archive/acceptance/2026-11-06-harden-h9-mall-mixed-payment-deduction.md`、
+    `docs/reference/placeholder-inventory.md`（追加式）。
 - 未做 / Deferred:
   - **跨仓另一半未做**：Flutter 商城页「展示原价」与店员录入端的口径语义校验本轮未碰（Flutter 仓在黑名单）→ 整片 `Degraded`，不自称完成。
   - 存量 `sku_id=37` **零迁移、零 UPDATE**：属「已按口径②正确定价」还是「把原价误填进 price」只有商家能定性；
@@ -99,7 +99,7 @@
   - 集成测试（`-tags=integration`）本轮未运行：不变量测试是纯单测，不连任何库；业务库 `my_go_study` 仅 1 次只读 `SELECT`。
 - 关键文件:
   - `model/entity/mall.go`、`app/internal/mall/service.go`、`app/internal/mall/service_mixed_payment_test.go`
-  - `docs/mall-mixed-payment.md`、`docs/acceptance-records/2026-11-06-harden-h9-mall-mixed-payment-deduction.md`
+  - `docs/domains/mall-mixed-payment.md`、`docs/archive/acceptance/2026-11-06-harden-h9-mall-mixed-payment-deduction.md`
 - harness: post ok? — 核对命令（结果见 acceptance-record「验证证据」段）：
   - `go -C app test ./internal/mall/ -run 'Mixed|Deduction|PointsValue|Refund' -count=1`
   - `go build all`
@@ -121,4 +121,4 @@
 ### coordinator 验收补记（2026-11-06 17:4x）
 - 我独立复跑：`go -C app test ./internal/mall/ -run 'Mixed|Deduction|PointsValue|Refund' -count=1` → **ok 0.844s**；`git diff --numstat` = service.go **17/0**、entity/mall.go **25/0**、placeholder-inventory **31/0**（纯新增，主路径零删除）；只读 SQL 复核 `sku_id=37` 仍 `9.90 / 50`、`updated_at=2026-10-21` → **零 UPDATE 承诺成立**。
 - `grep PointsValueFen` 实测：**生产代码零调用点**（只有常量/函数定义、注释、测试）—— 这是 ② 的正确结果（结算不需要折算），但也证明「顾客可见零变化」这条验收项必须补，已列为待改。
-- 待改两处（小范围，不推翻交付）：① `docs/mall-mixed-payment.md` 把 ② 说成「这正是 ADR-0008 的规定」不准（0008 明确 Rejected "points offset N yuan"），改为按 ADR-0019 的「继承结算规则 / 取代其 Rejected」表述；② 文档与 record 各加一条「本轮买家侧价格零变化，展示折合原价需跨仓 Brief」。
+- 待改两处（小范围，不推翻交付）：① `docs/domains/mall-mixed-payment.md` 把 ② 说成「这正是 ADR-0008 的规定」不准（0008 明确 Rejected "points offset N yuan"），改为按 ADR-0019 的「继承结算规则 / 取代其 Rejected」表述；② 文档与 record 各加一条「本轮买家侧价格零变化，展示折合原价需跨仓 Brief」。

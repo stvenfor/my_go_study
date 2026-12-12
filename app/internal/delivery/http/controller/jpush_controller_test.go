@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"app/internal/delivery/http/dto/response"
-	"app/internal/usecase"
+	"app/internal/push"
 	"core/jpush"
 	"github.com/gin-gonic/gin"
 	"model/entity"
@@ -48,7 +48,7 @@ func newSpyJPushController() (*JPushController, *jpushRecordingTransport) {
 		MasterSecret: "test-master-secret",
 		HTTPClient:   &http.Client{Transport: rt},
 	})
-	return NewJPushController(usecase.NewJPushUsecase(nil, client)), rt
+	return NewJPushController(push.NewJPushUsecase(nil, client)), rt
 }
 
 func jpushSendRouter(ctrl *JPushController) *gin.Engine {
@@ -178,7 +178,7 @@ func TestJPushController_RegisterDevice_ForcesSessionAlias(t *testing.T) {
 		`{"device_id":"d1","platform":"ios","registration_id":"rid-1"}`,
 	} {
 		repo := &jpushCapturingRepo{}
-		ctrl := NewJPushController(usecase.NewJPushUsecase(repo, nil))
+		ctrl := NewJPushController(push.NewJPushUsecase(repo, nil))
 		req := httptest.NewRequest(http.MethodPost, "/push/devices", strings.NewReader(payload))
 		req.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()

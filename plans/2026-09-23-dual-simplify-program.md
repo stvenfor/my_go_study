@@ -1,8 +1,8 @@
 # Program — 双仓行为不变精简（Simplify × Ponytail）
 
 - 日期：2026-09-23
-- 对照：`docs/module-parity-go-flutter.md`
-- 报告：`docs/simplify-reports/`
+- 对照：`docs/architecture/module-parity-go-flutter.md`
+- 报告：`docs/archive/simplify-r1/`
 - Epic：`plans/epics/dual-simplify-parity.md`
 
 ## 里程碑

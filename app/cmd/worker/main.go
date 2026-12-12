@@ -18,17 +18,18 @@ import (
 	"time"
 
 	"app/internal/access"
+	"app/internal/auth"
 	orderclient "app/internal/client/order"
 	"app/internal/delivery/worker"
 	"app/internal/mall"
 	"app/internal/outbox"
 	"app/internal/payment"
 	"app/internal/points"
+	"app/internal/push"
 	"app/internal/repository/postgres"
 	repoqueue "app/internal/repository/queue"
 	redisrepo "app/internal/repository/redis"
 	"app/internal/schemaboot"
-	"app/internal/usecase"
 	"app/internal/wallet"
 	"common/config"
 	"common/logger"
@@ -120,14 +121,14 @@ func run() error {
 		MasterSecret:   cfg.ThirdParty.JPushMasterSecret,
 		APNsProduction: cfg.ThirdParty.JPushAPNsProduction,
 	})
-	jpushUC := usecase.NewJPushUsecase(postgres.NewPushDeviceRepository(db), jpushClient)
+	jpushUC := push.NewJPushUsecase(postgres.NewPushDeviceRepository(db), jpushClient)
 	if pushUC != nil {
 		pushUC.SetOfflinePusher(jpushUC)
 	}
 
 	handler := worker.NewHandler(pushUC, sessionRepo, queueClient, *cfg, redisClient, log).WithJPush(jpushUC)
 	// 邮件：SMTP 已配置则真发，未配置时实现内部只打日志（token 可见，便于本地联调）。
-	handler.WithEmailSender(usecase.NewSMTPEmailSender(cfg.Email))
+	handler.WithEmailSender(auth.NewSMTPEmailSender(cfg.Email))
 
 	// 查单兜底会把 pending 流水核销成已付，核销后必须由本进程触发履约，
 	// 否则留下「钱已收、单未付」。履约路径有两种：

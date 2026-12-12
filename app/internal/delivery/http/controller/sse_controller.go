@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"time"
 
+	"app/internal/assistant"
 	"app/internal/delivery/http/dto/request"
 	"app/internal/delivery/http/dto/response"
-	"app/internal/usecase"
 	"common/config"
 	"github.com/gin-gonic/gin"
 	"model/entity"
@@ -19,13 +19,13 @@ import (
 
 // SseController SSE 生成流控制器。
 type SseController struct {
-	uc   *usecase.CompletionUsecase
+	uc   *assistant.CompletionUsecase
 	cfg  config.SSEConfig
 	gate *StreamGate
 }
 
 // NewSseController 创建控制器。gate 为 nil 时不做在途限制（仅测试场景）。
-func NewSseController(uc *usecase.CompletionUsecase, cfg config.SSEConfig, gate *StreamGate) *SseController {
+func NewSseController(uc *assistant.CompletionUsecase, cfg config.SSEConfig, gate *StreamGate) *SseController {
 	return &SseController{uc: uc, cfg: cfg, gate: gate}
 }
 
@@ -43,7 +43,7 @@ func (ctrl *SseController) Completions(c *gin.Context) {
 		return
 	}
 
-	ucReq := usecase.CompletionRequest{
+	ucReq := assistant.CompletionRequest{
 		Prompt:          req.Prompt,
 		ConversationID:  req.ConversationIDValue(),
 		ClientRequestID: req.ClientRequestID,
@@ -132,17 +132,17 @@ func writeSSEFrame(c *gin.Context, frame entity.SSEFrame) error {
 
 func mapCompletionPreStreamError(err error) (int, string) {
 	switch {
-	case errors.Is(err, usecase.ErrSSEDisabled):
+	case errors.Is(err, assistant.ErrSSEDisabled):
 		return http.StatusServiceUnavailable, "sse disabled"
-	case errors.Is(err, usecase.ErrPromptEmpty):
+	case errors.Is(err, assistant.ErrPromptEmpty):
 		return http.StatusBadRequest, "prompt is required"
-	case errors.Is(err, usecase.ErrPromptTooLarge):
+	case errors.Is(err, assistant.ErrPromptTooLarge):
 		return http.StatusBadRequest, "prompt too large"
-	case errors.Is(err, usecase.ErrRateLimited):
+	case errors.Is(err, assistant.ErrRateLimited):
 		return http.StatusTooManyRequests, "rate limit exceeded"
-	case errors.Is(err, usecase.ErrConversationInvalid):
+	case errors.Is(err, assistant.ErrConversationInvalid):
 		return http.StatusBadRequest, "conversation not found or expired"
-	case errors.Is(err, usecase.ErrProviderUnavailable):
+	case errors.Is(err, assistant.ErrProviderUnavailable):
 		return http.StatusServiceUnavailable, "provider unavailable"
 	default:
 		return http.StatusInternalServerError, err.Error()

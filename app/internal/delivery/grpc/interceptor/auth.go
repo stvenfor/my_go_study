@@ -5,7 +5,7 @@ import (
 	"context"
 	"strings"
 
-	"app/internal/usecase"
+	"app/internal/auth"
 	pkgauth "common/auth"
 	"common/config"
 	jwtmanager "common/jwt"
@@ -34,7 +34,7 @@ type Authenticator struct {
 	local           bool
 	jwtMgr          *jwtmanager.Manager
 	supabase        config.SupabaseConfig
-	deviceSessionUC *usecase.DeviceSessionUsecase
+	deviceSessionUC *auth.DeviceSessionUsecase
 	internalToken   string
 	internalOnly    bool
 }
@@ -53,12 +53,12 @@ func (a *Authenticator) WithInternalToken(t string) *Authenticator {
 }
 
 // NewLocal 本地 JWT 鉴权。
-func NewLocal(jwtMgr *jwtmanager.Manager, sessionUC *usecase.DeviceSessionUsecase) *Authenticator {
+func NewLocal(jwtMgr *jwtmanager.Manager, sessionUC *auth.DeviceSessionUsecase) *Authenticator {
 	return &Authenticator{local: true, jwtMgr: jwtMgr, deviceSessionUC: sessionUC}
 }
 
 // NewSupabase Supabase token 鉴权。
-func NewSupabase(cfg config.SupabaseConfig, sessionUC *usecase.DeviceSessionUsecase) *Authenticator {
+func NewSupabase(cfg config.SupabaseConfig, sessionUC *auth.DeviceSessionUsecase) *Authenticator {
 	return &Authenticator{local: false, supabase: cfg, deviceSessionUC: sessionUC}
 }
 
@@ -110,10 +110,10 @@ func (a *Authenticator) UnaryServerInterceptor() grpc.UnaryServerInterceptor {
 		deviceID := firstMD(md, mdDeviceID)
 		if a.deviceSessionUC != nil {
 			if err := a.deviceSessionUC.Validate(ctx, user.ID, user.Email, sessionID, deviceID); err != nil {
-				if err == usecase.ErrSessionReplaced {
-					return nil, status.Error(codes.Unauthenticated, usecase.MsgSessionReplaced)
+				if err == auth.ErrSessionReplaced {
+					return nil, status.Error(codes.Unauthenticated, auth.MsgSessionReplaced)
 				}
-				return nil, status.Error(codes.Unauthenticated, usecase.MsgSessionInvalid)
+				return nil, status.Error(codes.Unauthenticated, auth.MsgSessionInvalid)
 			}
 		}
 

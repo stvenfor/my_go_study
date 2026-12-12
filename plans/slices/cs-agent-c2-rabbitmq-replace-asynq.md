@@ -16,7 +16,7 @@
   - **定时广播**：Asynq Scheduler 移除后，用 worker 内 ticker **或** delayed message（选更短实现）；行为对齐现有小时通知
   - **保留** Redis Pub/Sub 扇出（`pubsub_broadcaster`）；Redis 仍给 session/realtime
   - 配置：`RABBITMQ_URL` 等；`QUEUE_ENABLED` 语义保留
-  - 文档更新 `docs/message-queue.md`：Asynq → RabbitMQ；`make test-queue-push` 等脚本改通或标注
+  - 文档更新 `docs/architecture/message-queue.md`：Asynq → RabbitMQ；`make test-queue-push` 等脚本改通或标注
   - 去掉运行时对 `hibiken/asynq` 的依赖（go.mod tidy）；测试改写
 - 不做:
   - ES / Eino / Grafana 大改
@@ -40,7 +40,7 @@
   - scripts/
   - .env.example
   - .env.lan.example
-  - docs/message-queue.md
+  - docs/architecture/message-queue.md
   - docs/README.md
   - AGENTS.md（队列表述若过时则改一句）
   - plans/slices/cs-agent-c2-rabbitmq-replace-asynq.md
@@ -51,7 +51,7 @@
 - 验证命令:
   - go build ./cmd/api ./cmd/worker
   - go test ./pkg/queue/... -count=1
-- 证据: docs/acceptance-records/YYYY-MM-DD-cs-agent-c2-rabbitmq-replace-asynq.md
+- 证据: docs/archive/acceptance/YYYY-MM-DD-cs-agent-c2-rabbitmq-replace-asynq.md
 - Accept 模式: Partial（定时广播人证可后补）
 
 ## Context Card — cs-agent-c2-rabbitmq-replace-asynq
@@ -59,7 +59,7 @@
   - RabbitMQ 替换 Asynq（client/consumer/handler/tasks envelope）
   - Worker 整点 ticker 替代 Asynq Scheduler
   - compose rabbitmq + RABBITMQ_URL；go.mod 去掉 hibiken/asynq
-  - docs/message-queue.md、env 示例、AGENTS 队列表述；acceptance Partial
+  - docs/architecture/message-queue.md、env 示例、AGENTS 队列表述；acceptance Partial
 - 未做/Deferred:
   - lan-up 人证 test-queue-push / test-scheduled-notify
   - DLX / 镜像队列生产加固
@@ -71,9 +71,9 @@
   - docker/docker-compose.yml + docker-compose.lan.yml
   - configs/config.yaml + config.dev.yaml
   - .env.example / .env.lan.example
-  - docs/message-queue.md / docs/README.md / AGENTS.md
+  - docs/architecture/message-queue.md / docs/README.md / AGENTS.md
   - scripts/test_queue_push.sh
-  - docs/acceptance-records/2026-09-28-cs-agent-c2-rabbitmq-replace-asynq.md
+  - docs/archive/acceptance/2026-09-28-cs-agent-c2-rabbitmq-replace-asynq.md
 - harness: post ok?
 - 下一 Slice 建议: cs-agent-c3-es-transactions
 - 已知坑:

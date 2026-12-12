@@ -15,7 +15,7 @@
   - cd my_go_study && go test ./internal/delivery/http/middleware/ ./internal/usecase/ -count=1
   - cd my_go_study && go build ./cmd/api
   - cd my_ai_project && dart analyze features/auth
-- 证据: docs/simplify-reports/R01-auth.md
+- 证据: docs/archive/simplify-r1/R01-auth.md
 - AcceptMode: Partial（机跑；iOS 烟测账号 13400000000/123456 在关键轮后）
 
 ## Context Card — simplify-R01-auth

@@ -9,7 +9,7 @@
   - Go: SearchPosts / SearchUsers / Search usecase / controller / route
   - Go: pg_trgm 索引 migration（可选加速）
   - Go: escape ILIKE + q 长度校验
-  - docs/community-posts-api.md 补 search 节
+  - docs/domains/community-posts-api.md 补 search 节
   - Flutter（并行仓）: CommunitySearchPage + 接线 + debounce（已批「全做」）
 - 不做:
   - ES / 拼音 / 搜索热词上报
@@ -27,15 +27,15 @@
   - internal/delivery/http/controller/community_controller.go
   - internal/delivery/http/router/community_routes.go
   - migrations/20260923170000_community_search_trgm.*
-  - docs/community-posts-api.md
+  - docs/domains/community-posts-api.md
   - plans/slices/community-search-c1-unified-api.md
-  - docs/acceptance-records/
+  - docs/archive/acceptance/
   - .harness/changes/current.md
 - 文件黑名单:
   - membership / after-sales / new-car-follow
 - 验证命令:
   - go test ./internal/usecase/ -run 'CommunitySearch|NormalizeMedia|NormalizePostTab' -count=1
-- 证据: docs/acceptance-records/2026-09-23-community-search.md
+- 证据: docs/archive/acceptance/2026-09-23-community-search.md
 
 ## Context Card — community-search-c1
 - 已完成: Go Search API + trgm；Flutter 搜索页并联；机跑绿

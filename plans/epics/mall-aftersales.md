@@ -57,8 +57,8 @@
 - [ ] 退货资格判定 100% 在后端，缺物流数据时判不合格（不放行）
 - [ ] 后台可完成「上架 → 发货 → 审核退货 → 退款」闭环（HTTP 冒烟可跑）
 - [ ] 两侧建表两形态（migrate / `auto_migrate`）实跑零 `42704`、零重复索引
-- [ ] `docs/placeholder-inventory.md` 追加本轮新残留（mock 退款、手录物流、无仓库维度）
-- [ ] 每片 acceptance-record 落 `docs/acceptance-records/2026-11-25-<id>.md`，非 Migrated 必有 note
+- [ ] `docs/reference/placeholder-inventory.md` 追加本轮新残留（mock 退款、手录物流、无仓库维度）
+- [ ] 每片 acceptance-record 落 `docs/archive/acceptance/2026-11-25-<id>.md`，非 Migrated 必有 note
 
 ## §5 待人裁定（阻塞项只有一个）
 

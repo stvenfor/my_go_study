@@ -63,7 +63,7 @@ func (n *FanoutNotifier) NotifyFanout(ctx context.Context, userIDs []string, tit
 	return err
 }
 
-// EmailEnqueuer 把认证邮件投递到 email:send 队列（usecase.AsyncEmailSender 的依赖）。
+// EmailEnqueuer 把认证邮件投递到 email:send 队列（auth.AsyncEmailSender 的依赖）。
 type EmailEnqueuer struct {
 	client *pkgqueue.Client
 }
@@ -76,7 +76,7 @@ func NewEmailEnqueuer(client *pkgqueue.Client) *EmailEnqueuer {
 	return &EmailEnqueuer{client: client}
 }
 
-// EnqueueEmail 实现 usecase.EmailEnqueuer。
+// EnqueueEmail 实现 auth.EmailEnqueuer。
 func (e *EmailEnqueuer) EnqueueEmail(ctx context.Context, kind, to, token string) (string, error) {
 	return e.client.EnqueueEmailSend(ctx, pkgqueue.EmailSendPayload{Kind: kind, To: to, Token: token})
 }

@@ -7,7 +7,7 @@
 #   · 现行真阳性：thunder/logs/logs.go 被 thunder/{midd,req,upload} 三处 import，却因
 #     .gitignore 的裸 `logs/` 规则被排除在跟踪之外 → `go build all` 报
 #     "no required module provides package github.com/mszlu521/thunder/logs"。
-#     详见 docs/acceptance-records/2026-11-05-harden-h1-repo-hygiene.md。
+#     详见 docs/archive/acceptance/2026-11-05-harden-h1-repo-hygiene.md。
 #
 # 口径：仓库内包 = go.work 的五个本地 module：app / common / core / model /
 #       github.com/mszlu521/thunder。遍历所有 tracked .go 的 import，凡落到这五个

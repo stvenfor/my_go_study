@@ -54,6 +54,11 @@ jobs:
       - name: make agent-pre（阻塞；Slice 合同机检 check-brief）
         run: make agent-pre
 
+      # 文档治理（check-docs.sh）：链接必须可解析、禁止裸文件名引用、
+      # docs/ 在用文档必须有 front matter 四行。改文档等于改代码，一起阻塞。
+      - name: ./scripts/check-docs.sh（阻塞；文档链接 / front matter）
+        run: ./scripts/check-docs.sh
+
   integration:
     name: integration（-tags=integration，allow-fail 起步）
     runs-on: ubuntu-latest

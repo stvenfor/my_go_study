@@ -13,29 +13,30 @@ import (
 	"net/http"
 	"strings"
 
+	"app/internal/auth"
 	"app/internal/delivery/http/dto/request"
 	"app/internal/delivery/http/dto/response"
 	"app/internal/delivery/http/middleware"
-	"app/internal/usecase"
+	"app/internal/shared"
 	"github.com/gin-gonic/gin"
 )
 
 // UserHandler 用户 API 处理器。
 type UserHandler struct {
-	sessionAuthUC   usecase.SessionAuth
-	deviceSessionUC *usecase.DeviceSessionUsecase
-	phoneOTPUC      usecase.PhoneOTPAuth
-	wechatLoginUC   usecase.WeChatLoginAuth
-	huaweiLoginUC   usecase.HuaweiLoginAuth
+	sessionAuthUC   auth.SessionAuth
+	deviceSessionUC *auth.DeviceSessionUsecase
+	phoneOTPUC      auth.PhoneOTPAuth
+	wechatLoginUC   auth.WeChatLoginAuth
+	huaweiLoginUC   auth.HuaweiLoginAuth
 }
 
 // NewUserHandler 创建用户处理器。
 func NewUserHandler(
-	sessionAuthUC usecase.SessionAuth,
-	deviceSessionUC *usecase.DeviceSessionUsecase,
-	phoneOTPUC usecase.PhoneOTPAuth,
-	wechatLoginUC usecase.WeChatLoginAuth,
-	huaweiLoginUC usecase.HuaweiLoginAuth,
+	sessionAuthUC auth.SessionAuth,
+	deviceSessionUC *auth.DeviceSessionUsecase,
+	phoneOTPUC auth.PhoneOTPAuth,
+	wechatLoginUC auth.WeChatLoginAuth,
+	huaweiLoginUC auth.HuaweiLoginAuth,
 ) *UserHandler {
 	return &UserHandler{
 		sessionAuthUC:   sessionAuthUC,
@@ -60,7 +61,7 @@ func (h *UserHandler) Register(c *gin.Context) {
 		return
 	}
 
-	result, err := h.sessionAuthUC.Register(authRequestContext(c, req.DeviceID), usecase.RegisterInput{
+	result, err := h.sessionAuthUC.Register(authRequestContext(c, req.DeviceID), auth.RegisterInput{
 		Username: req.Username,
 		Password: req.Password,
 		Email:    req.Email,
@@ -110,7 +111,7 @@ func (h *UserHandler) Refresh(c *gin.Context) {
 		RefreshToken: result.RefreshToken,
 	}
 	if h.deviceSessionUC != nil && strings.TrimSpace(req.DeviceID) != "" {
-		sessionID, renewErr := h.deviceSessionUC.RenewOnRefresh(c.Request.Context(), usecase.RenewSessionInput{
+		sessionID, renewErr := h.deviceSessionUC.RenewOnRefresh(c.Request.Context(), auth.RenewSessionInput{
 			UserID:    result.UserID,
 			Email:     result.Email,
 			DeviceID:  req.DeviceID,
@@ -187,7 +188,7 @@ func (h *UserHandler) Login(c *gin.Context) {
 		return
 	}
 
-	result, err := h.sessionAuthUC.Login(authRequestContext(c, req.DeviceID), usecase.LoginInput{
+	result, err := h.sessionAuthUC.Login(authRequestContext(c, req.DeviceID), auth.LoginInput{
 		Username: req.Username,
 		Password: req.Password,
 		DeviceID: req.DeviceID,
@@ -313,7 +314,7 @@ func (h *UserHandler) VerifyEmail(c *gin.Context) {
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, "参数错误: "+err.Error())
 		return
 	}
-	verifier, ok := h.sessionAuthUC.(usecase.EmailVerificationAuth)
+	verifier, ok := h.sessionAuthUC.(auth.EmailVerificationAuth)
 	if !ok || verifier == nil {
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, "当前认证方式不支持邮箱验证")
 		return
@@ -332,7 +333,7 @@ func (h *UserHandler) ResendEmailVerification(c *gin.Context) {
 		response.Error(c, http.StatusUnauthorized, response.CodeUnauthorized, "未授权")
 		return
 	}
-	verifier, ok := h.sessionAuthUC.(usecase.EmailVerificationAuth)
+	verifier, ok := h.sessionAuthUC.(auth.EmailVerificationAuth)
 	if !ok || verifier == nil {
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, "当前认证方式不支持邮箱验证")
 		return
@@ -352,7 +353,7 @@ func (h *UserHandler) ForgotPassword(c *gin.Context) {
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, "参数错误: "+err.Error())
 		return
 	}
-	resetter, ok := h.sessionAuthUC.(usecase.PasswordResetAuth)
+	resetter, ok := h.sessionAuthUC.(auth.PasswordResetAuth)
 	if !ok || resetter == nil {
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, "当前认证方式不支持找回密码")
 		return
@@ -371,7 +372,7 @@ func (h *UserHandler) ResetPassword(c *gin.Context) {
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, "参数错误: "+err.Error())
 		return
 	}
-	resetter, ok := h.sessionAuthUC.(usecase.PasswordResetAuth)
+	resetter, ok := h.sessionAuthUC.(auth.PasswordResetAuth)
 	if !ok || resetter == nil {
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, "当前认证方式不支持找回密码")
 		return
@@ -385,7 +386,7 @@ func (h *UserHandler) ResetPassword(c *gin.Context) {
 
 // authRequestContext 注入审计元信息（IP / UA / device_id）。
 func authRequestContext(c *gin.Context, deviceID string) context.Context {
-	return usecase.WithAuditMeta(c.Request.Context(), usecase.AuditMeta{
+	return auth.WithAuditMeta(c.Request.Context(), auth.AuditMeta{
 		IP:        c.ClientIP(),
 		UserAgent: c.Request.UserAgent(),
 		DeviceID:  strings.TrimSpace(deviceID),
@@ -394,9 +395,9 @@ func authRequestContext(c *gin.Context, deviceID string) context.Context {
 
 func (h *UserHandler) issueDeviceSession(c *gin.Context, userID, email, deviceID, platform string) (string, error) {
 	if h.deviceSessionUC == nil {
-		return "", usecase.ErrSupabaseUnavailable
+		return "", auth.ErrSupabaseUnavailable
 	}
-	return h.deviceSessionUC.IssueOnLogin(c.Request.Context(), usecase.IssueSessionInput{
+	return h.deviceSessionUC.IssueOnLogin(c.Request.Context(), auth.IssueSessionInput{
 		UserID:   userID,
 		Email:    email,
 		DeviceID: deviceID,
@@ -407,73 +408,73 @@ func (h *UserHandler) issueDeviceSession(c *gin.Context, userID, email, deviceID
 // handleUsecaseError 业务错误 → HTTP 状态码 + 中文提示（Flutter _mapFailure 依赖这些文案）。
 func (h *UserHandler) handleUsecaseError(c *gin.Context, err error) {
 	// 领域错误优先：业务码/状态/文案由 usecase 决定，Delivery 不再猜测。
-	if de, ok := usecase.AsDomainError(err); ok {
+	if de, ok := shared.AsDomainError(err); ok {
 		code := response.CodeInternalError
 		switch de.Code {
-		case usecase.CodeInvalidParams:
+		case shared.CodeInvalidParams:
 			code = response.CodeInvalidParams
-		case usecase.CodeWeakPassword:
+		case shared.CodeWeakPassword:
 			code = response.CodeWeakPassword
-		case usecase.CodeRateLimited:
+		case shared.CodeRateLimited:
 			code = response.CodeRateLimited
-		case usecase.CodeEmailUnverified:
+		case shared.CodeEmailUnverified:
 			code = response.CodeEmailUnverified
-		case usecase.CodeTokenRevoked:
+		case shared.CodeTokenRevoked:
 			code = response.CodeTokenRevoked
-		case usecase.CodeTokenInvalid:
+		case shared.CodeTokenInvalid:
 			code = response.CodeTokenInvalid
-		case usecase.CodeUnauthorized:
+		case shared.CodeUnauthorized:
 			code = response.CodeUnauthorized
-		case usecase.CodeForbidden:
+		case shared.CodeForbidden:
 			code = response.CodeForbidden
-		case usecase.CodeNotFound:
+		case shared.CodeNotFound:
 			code = response.CodeNotFound
-		case usecase.CodeConflict:
+		case shared.CodeConflict:
 			code = response.CodeInvalidParams
-		case usecase.CodeServiceUnavailable:
+		case shared.CodeServiceUnavailable:
 			code = response.CodeInternalError
 		}
 		response.Error(c, de.HTTPStatus, code, de.Message)
 		return
 	}
 	switch {
-	case errors.Is(err, usecase.ErrInvalidParams):
+	case errors.Is(err, auth.ErrInvalidParams):
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, err.Error())
-	case errors.Is(err, usecase.ErrUserExists):
+	case errors.Is(err, auth.ErrUserExists):
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, "用户已存在")
-	case errors.Is(err, usecase.ErrAccountNotRegistered):
+	case errors.Is(err, auth.ErrAccountNotRegistered):
 		response.Error(c, http.StatusNotFound, response.CodeForbidden, "账号未注册，请先注册")
-	case errors.Is(err, usecase.ErrAccountDisabled):
+	case errors.Is(err, auth.ErrAccountDisabled):
 		response.Error(c, http.StatusForbidden, response.CodeForbidden, "账号已停用")
-	case errors.Is(err, usecase.ErrAccountLocked):
+	case errors.Is(err, auth.ErrAccountLocked):
 		response.Error(c, http.StatusForbidden, response.CodeForbidden, "账号已锁定，请稍后再试")
-	case errors.Is(err, usecase.ErrInvalidCredentials):
+	case errors.Is(err, auth.ErrInvalidCredentials):
 		response.Error(c, http.StatusUnauthorized, response.CodeUnauthorized, "密码错误")
-	case errors.Is(err, usecase.ErrUserNotFound):
+	case errors.Is(err, auth.ErrUserNotFound):
 		response.Error(c, http.StatusNotFound, response.CodeNotFound, "用户不存在")
-	case errors.Is(err, usecase.ErrEmailConfirmationRequired):
+	case errors.Is(err, auth.ErrEmailConfirmationRequired):
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, "注册成功，请查收验证邮件后再登录")
-	case errors.Is(err, usecase.ErrSupabaseUnavailable):
+	case errors.Is(err, auth.ErrSupabaseUnavailable):
 		response.Error(c, http.StatusBadGateway, response.CodeInternalError, "认证服务暂时不可用，请检查后端网络或配置")
-	case errors.Is(err, usecase.ErrInvalidPlatform):
+	case errors.Is(err, auth.ErrInvalidPlatform):
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, "platform 必须为 android 或 ios")
-	case errors.Is(err, usecase.ErrInvalidDeviceID):
+	case errors.Is(err, auth.ErrInvalidDeviceID):
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, "device_id 不能为空")
-	case errors.Is(err, usecase.ErrInvalidOTP):
+	case errors.Is(err, auth.ErrInvalidOTP):
 		response.Error(c, http.StatusUnauthorized, response.CodeInvalidOTP, "验证码错误或已失效")
-	case errors.Is(err, usecase.ErrPhoneLoginNotAvailable):
+	case errors.Is(err, auth.ErrPhoneLoginNotAvailable):
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, "短信登录暂未开放，请使用邮箱登录")
-	case errors.Is(err, usecase.ErrWechatNotConfigured):
+	case errors.Is(err, auth.ErrWechatNotConfigured):
 		response.Error(c, http.StatusServiceUnavailable, response.CodeInternalError, err.Error())
-	case errors.Is(err, usecase.ErrWechatLocalOnly):
+	case errors.Is(err, auth.ErrWechatLocalOnly):
 		response.Error(c, http.StatusServiceUnavailable, response.CodeInternalError, err.Error())
-	case errors.Is(err, usecase.ErrWechatAuthFailed):
+	case errors.Is(err, auth.ErrWechatAuthFailed):
 		response.Error(c, http.StatusUnauthorized, response.CodeUnauthorized, err.Error())
-	case errors.Is(err, usecase.ErrHuaweiNotConfigured):
+	case errors.Is(err, auth.ErrHuaweiNotConfigured):
 		response.Error(c, http.StatusServiceUnavailable, response.CodeInternalError, err.Error())
-	case errors.Is(err, usecase.ErrHuaweiLocalOnly):
+	case errors.Is(err, auth.ErrHuaweiLocalOnly):
 		response.Error(c, http.StatusServiceUnavailable, response.CodeInternalError, err.Error())
-	case errors.Is(err, usecase.ErrHuaweiAuthFailed):
+	case errors.Is(err, auth.ErrHuaweiAuthFailed):
 		response.Error(c, http.StatusUnauthorized, response.CodeUnauthorized, err.Error())
 	default:
 		// 带微信 / 华为 errmsg 后缀
@@ -487,16 +488,16 @@ func (h *UserHandler) handleUsecaseError(c *gin.Context, err error) {
 
 func (h *UserHandler) handleSessionError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, usecase.ErrSessionReplaced):
-		response.Error(c, http.StatusUnauthorized, response.CodeSessionReplaced, usecase.MsgSessionReplaced)
-	case errors.Is(err, usecase.ErrSessionInvalid):
-		response.Error(c, http.StatusUnauthorized, response.CodeSessionInvalid, usecase.MsgSessionInvalid)
+	case errors.Is(err, auth.ErrSessionReplaced):
+		response.Error(c, http.StatusUnauthorized, response.CodeSessionReplaced, auth.MsgSessionReplaced)
+	case errors.Is(err, auth.ErrSessionInvalid):
+		response.Error(c, http.StatusUnauthorized, response.CodeSessionInvalid, auth.MsgSessionInvalid)
 	default:
 		response.Error(c, http.StatusInternalServerError, response.CodeInternalError, "服务器内部错误")
 	}
 }
 
-func loginDataFrom(result *usecase.SupabaseAuthOutput, sessionID string) response.LoginData {
+func loginDataFrom(result *auth.SupabaseAuthOutput, sessionID string) response.LoginData {
 	return response.LoginData{
 		Token:        result.Token,
 		RefreshToken: result.RefreshToken,

@@ -6,12 +6,12 @@ import (
 	"os"
 	"strings"
 
+	"app/internal/auth"
 	"app/internal/delivery/http/controller"
 	"app/internal/delivery/http/handler"
 	"app/internal/delivery/http/middleware"
 	wshandler "app/internal/delivery/ws"
 	"app/internal/shared"
-	"app/internal/usecase"
 	"common/config"
 	jwtmanager "common/jwt"
 	"common/metrics"
@@ -42,7 +42,7 @@ type Options struct {
 	WSHandler          *wshandler.Handler
 	Config             config.Config
 	Supabase           config.SupabaseConfig
-	DeviceSessionUC    *usecase.DeviceSessionUsecase
+	DeviceSessionUC    *auth.DeviceSessionUsecase
 	AccountGate        gin.HandlerFunc
 	// VerifiedGate 敏感接口的邮箱验证门（local provider 注入）。
 	VerifiedGate gin.HandlerFunc
@@ -66,7 +66,8 @@ func Setup(opts Options) *gin.Engine {
 	r.Use(middleware.PrometheusHTTP())
 	r.Use(middleware.RequestLogger(opts.Log))
 	// 路由级 bulkhead：重接口打满时快速 503，不拖垮轻接口（数值是单实例在途请求数）。
-	r.Use(middleware.InflightLimitByPrefix(bulkheadLimits()))
+	// 容量由各域通过 shared.Bulkhead 自声明，这里只汇总（见 collectBulkheadLimits）。
+	r.Use(middleware.InflightLimitByPrefix(collectBulkheadLimits(opts.DomainRouters, opts.Log)))
 
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(200, gin.H{"status": "ok"})
@@ -134,16 +135,42 @@ func Setup(opts Options) *gin.Engine {
 	return r
 }
 
-// bulkheadLimits 重接口的并发上限，按 URL 前缀分组。
+// collectBulkheadLimits 汇总各域自声明的前缀并发上限。
 //
-// 这三类接口都要开事务、跨服务调用或查 ES，单实例并发过高时表现为整体延迟抬升；
-// 限在「够用」的量级，超出的请求拿 503 + Retry-After，比排队把连接占满更可控。
-func bulkheadLimits() map[string]int {
-	return map[string]int{
-		"/api/v1/mall":         64,
-		"/api/v1/transactions": 48,
-		"/api/v1/search":       32,
+// 容量属于域自己的知识（谁开事务、谁跨服务、谁查 ES），所以由域实现
+// shared.Bulkhead 声明；本函数只做合并，同一前缀冲突时取较小值（保守优先）。
+// 未声明任何上限时返回 nil，中间件退化为直通，不影响功能。
+func collectBulkheadLimits(routers []shared.Registrable, log *zap.Logger) map[string]int {
+	merged := make(map[string]int)
+	for _, d := range routers {
+		b, ok := d.(shared.Bulkhead)
+		if !ok {
+			continue
+		}
+		for prefix, limit := range b.BulkheadLimits() {
+			if limit <= 0 {
+				continue
+			}
+			if prev, exists := merged[prefix]; exists && prev < limit {
+				if log != nil {
+					log.Warn("bulkhead 前缀被两个域声明，取较小值",
+						zap.String("prefix", prefix),
+						zap.Int("keep", prev),
+						zap.Int("ignored", limit),
+					)
+				}
+				continue
+			}
+			merged[prefix] = limit
+		}
 	}
+	if len(merged) == 0 {
+		return nil
+	}
+	if log != nil {
+		log.Info("路由级 bulkhead 已生效", zap.Int("prefixes", len(merged)))
+	}
+	return merged
 }
 
 // metricsAccessGuard 把 /metrics 限定为本机可达（h7）：

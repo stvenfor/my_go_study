@@ -7,17 +7,17 @@ import (
 	"strconv"
 
 	"app/internal/delivery/http/dto/response"
-	"app/internal/usecase"
+	"app/internal/profile"
 	"github.com/gin-gonic/gin"
 )
 
 // AddressController 地址簿。
 type AddressController struct {
-	uc *usecase.AddressUsecase
+	uc *profile.AddressUsecase
 }
 
 // NewAddressController 创建。
-func NewAddressController(uc *usecase.AddressUsecase) *AddressController {
+func NewAddressController(uc *profile.AddressUsecase) *AddressController {
 	return &AddressController{uc: uc}
 }
 
@@ -33,8 +33,8 @@ type addressBody struct {
 	Label         string `json:"label"`
 }
 
-func (b addressBody) toInput() usecase.AddressInput {
-	return usecase.AddressInput{
+func (b addressBody) toInput() profile.AddressInput {
+	return profile.AddressInput{
 		ReceiverName:  b.ReceiverName,
 		ReceiverPhone: b.ReceiverPhone,
 		Province:      b.Province,
@@ -176,9 +176,9 @@ func parseAddressID(c *gin.Context) (int64, error) {
 
 func writeAddressError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, usecase.ErrAddressNotFound):
+	case errors.Is(err, profile.ErrAddressNotFound):
 		response.Error(c, http.StatusNotFound, response.CodeNotFound, err.Error())
-	case errors.Is(err, usecase.ErrAddressInvalid), errors.Is(err, usecase.ErrAddressLimit):
+	case errors.Is(err, profile.ErrAddressInvalid), errors.Is(err, profile.ErrAddressLimit):
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, err.Error())
 	default:
 		response.Error(c, http.StatusBadGateway, response.CodeInternalError, err.Error())

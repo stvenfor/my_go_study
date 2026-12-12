@@ -13,4 +13,4 @@
 - `SUPABASE_SERVICE_ROLE_KEY` 仅 `.env.local`；推送前 `make check-secrets`
 - PostgREST 业务请求 `WithUserToken`，禁止 Admin 绕过 RLS
 
-权威：仓库根 `AGENTS.md` · `docs/auth-beginner-walkthrough.md`
+权威：仓库根 `AGENTS.md` · `docs/guides/auth-beginner-walkthrough.md`

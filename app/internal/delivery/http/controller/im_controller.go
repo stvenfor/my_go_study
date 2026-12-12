@@ -6,23 +6,23 @@ import (
 	"strings"
 
 	"app/internal/delivery/http/dto/response"
-	"app/internal/usecase"
+	"app/internal/im"
 	"github.com/gin-gonic/gin"
 )
 
 // ImController 融云 IM SessionAuth 接口。
 type ImController struct {
-	sessionUC *usecase.ImSessionUsecase
-	friendUC  *usecase.ImFriendUsecase
-	groupUC   *usecase.ImGroupUsecase
-	backupUC  *usecase.ImBackupUsecase
+	sessionUC *im.ImSessionUsecase
+	friendUC  *im.ImFriendUsecase
+	groupUC   *im.ImGroupUsecase
+	backupUC  *im.ImBackupUsecase
 }
 
 func NewImController(
-	sessionUC *usecase.ImSessionUsecase,
-	friendUC *usecase.ImFriendUsecase,
-	groupUC *usecase.ImGroupUsecase,
-	backupUC *usecase.ImBackupUsecase,
+	sessionUC *im.ImSessionUsecase,
+	friendUC *im.ImFriendUsecase,
+	groupUC *im.ImGroupUsecase,
+	backupUC *im.ImBackupUsecase,
 ) *ImController {
 	return &ImController{
 		sessionUC: sessionUC,
@@ -50,11 +50,11 @@ func (ctrl *ImController) CreateSession(c *gin.Context) {
 	_ = c.ShouldBindJSON(&body)
 	out, err := ctrl.sessionUC.IssueSession(c.Request.Context(), user.ID, body.DisplayName)
 	if err != nil {
-		if errors.Is(err, usecase.ErrImNotConfigured) {
+		if errors.Is(err, im.ErrImNotConfigured) {
 			response.Error(c, http.StatusServiceUnavailable, response.CodeInternalError, "融云未配置")
 			return
 		}
-		if errors.Is(err, usecase.ErrImUserIDRequired) {
+		if errors.Is(err, im.ErrImUserIDRequired) {
 			response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, "用户无效")
 			return
 		}
@@ -372,7 +372,7 @@ func (ctrl *ImController) BackupMessages(c *gin.Context) {
 		response.Error(c, http.StatusServiceUnavailable, response.CodeInternalError, "im 未启用")
 		return
 	}
-	var body usecase.ImBackupBatchInput
+	var body im.ImBackupBatchInput
 	if err := c.ShouldBindJSON(&body); err != nil {
 		response.Error(c, http.StatusBadRequest, response.CodeInvalidParams, "参数错误")
 		return

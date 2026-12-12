@@ -1,3 +1,10 @@
+---
+status: accepted
+owner: backend
+last-reviewed: 2026-09-23
+supersedes: -
+---
+
 # ADR 0016 — 新车跟进：店管全店可见
 
 ## Status

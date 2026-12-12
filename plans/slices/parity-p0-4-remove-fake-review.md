@@ -33,10 +33,10 @@
   - 双账号：作者可见、他人列表不可见
   - 人工放行后他人可见
   - `APP_ENV=local` 演示模式一键可用（客户端不阻塞）
-- 证据: docs/acceptance-records/2026-11-<date>-parity-p0-4-remove-fake-review.md
+- 证据: docs/archive/acceptance/2026-11-<date>-parity-p0-4-remove-fake-review.md
 
 ## Context Card — parity-p0-4-remove-fake-review
-- 已完成: 见 `docs/acceptance-records/2026-11-03-parity-p0-4-remove-fake-review.md`
+- 已完成: 见 `docs/archive/acceptance/2026-11-03-parity-p0-4-remove-fake-review.md`
   （谓词/配置项删除、`review_mode` 两档、`POST /:id/review` 平台管理员放行、可见性收紧、
   3 条新单测 + 本机真库 11 步人证全过；状态 **Degraded**：无机审、无驳回态）
 - 未做/Deferred: 机审 provider 与 `rejected` 态（P2-2）；批量放行仅给 SQL，未做 `cmd/`（白名单不含）

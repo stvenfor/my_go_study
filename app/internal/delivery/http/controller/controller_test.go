@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"app/internal/delivery/http/middleware"
-	"app/internal/usecase"
+	"app/internal/profile"
 	pkgauth "common/auth"
 	"github.com/gin-gonic/gin"
 	"model/entity"
@@ -70,7 +70,7 @@ func TestProfileController_GetMe(t *testing.T) {
 			return &entity.Profile{ID: userID, DisplayName: &displayName}, nil
 		},
 	}
-	ctrl := NewProfileController(usecase.NewProfileUsecase(repo, nil))
+	ctrl := NewProfileController(profile.NewProfileUsecase(repo, nil))
 
 	r := gin.New()
 	r.GET("/profiles/me", withSupabaseContext("user-1", "token-1"), ctrl.GetMe)
@@ -122,7 +122,7 @@ func TestProfileController_GetMe_WithStats(t *testing.T) {
 			}, nil
 		},
 	}
-	ctrl := NewProfileController(usecase.NewProfileUsecase(repo, statsRepo))
+	ctrl := NewProfileController(profile.NewProfileUsecase(repo, statsRepo))
 
 	r := gin.New()
 	r.GET("/profiles/me", withSupabaseContext("user-1", "token-1"), ctrl.GetMe)
@@ -171,7 +171,7 @@ func TestProfileController_GetMe_MissingMembershipZeros(t *testing.T) {
 			return entity.ZeroUserStoreStats(), nil
 		},
 	}
-	ctrl := NewProfileController(usecase.NewProfileUsecase(repo, statsRepo))
+	ctrl := NewProfileController(profile.NewProfileUsecase(repo, statsRepo))
 
 	r := gin.New()
 	r.GET("/profiles/me", withSupabaseContext("user-1", "token-1"), ctrl.GetMe)
@@ -207,7 +207,7 @@ func TestProfileController_GetMe_MissingMembershipZeros(t *testing.T) {
 
 func TestProfileController_GetMe_Unauthorized(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	ctrl := NewProfileController(usecase.NewProfileUsecase(&mockProfileRepo{}, nil))
+	ctrl := NewProfileController(profile.NewProfileUsecase(&mockProfileRepo{}, nil))
 	r := gin.New()
 	r.GET("/profiles/me", ctrl.GetMe)
 

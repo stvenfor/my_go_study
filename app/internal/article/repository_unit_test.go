@@ -25,16 +25,16 @@ func TestArticleViewable(t *testing.T) {
 		want    bool
 	}{
 		{nil, "u1", false, false},
-		{deleted, "u1", false, false},   // 软删对作者也不可见
-		{deleted, "u1", true, false},    // 软删对管理员也不可见
-		{pub, "", false, true},          // 匿名看 Published
+		{deleted, "u1", false, false}, // 软删对作者也不可见
+		{deleted, "u1", true, false},  // 软删对管理员也不可见
+		{pub, "", false, true},        // 匿名看 Published
 		{pub, "u2", false, true},
 		{pub, "", true, true},
-		{draft, "", false, false},       // 草稿对匿名不可见
-		{draft, "u2", false, false},     // 草稿对他人不可见
-		{draft, "u1", false, true},      // 作者看自己的草稿
+		{draft, "", false, false},   // 草稿对匿名不可见
+		{draft, "u2", false, false}, // 草稿对他人不可见
+		{draft, "u1", false, true},  // 作者看自己的草稿
 		{draft, "u1", true, true},
-		{draft, "", true, true},         // 管理员看全部未软删
+		{draft, "", true, true}, // 管理员看全部未软删
 		{hidden, "u2", false, false},
 		{hidden, "u1", false, true},
 		{hidden, "u2", true, true},
