@@ -44,7 +44,13 @@ jwt:
   # 必须来自 JWT_SECRET（env / .env）；留空则 config.Load 直接拒绝启动，
   # 不再有可用的硬编码兜底密钥。prod 另要求长度 ≥ 32 且不在弱值字典内。
   secret: ""
-  expire_hours: 72
+  # access token 默认 30 分钟；旧配置项 expire_hours 仍兼容，但优先级更低。
+  expire_minutes: 30
+  issuer: "wys-api"
+  audience: "wys-client"
+  key_id: "v1"
+  # 密钥轮换：旧 secret 放这里仍可验签（配合 key_id 使用）。
+  previous_secrets: []
 
 auth:
   session_ttl_hours: 0
@@ -78,7 +84,9 @@ queue:
   rabbitmq:
     url: amqp://guest:guest@localhost:5672/
     queue: my_go_study.tasks
-    prefetch: 10
+    # 单消费者在途上限。prefetch 越大吞吐越高，但一条慢任务会占住名额、
+    # 内存与 DB 连接一起被拉高；6 是「吞吐够用且并发可控」的折中。
+    prefetch: 6
     # 死信：消费失败超过 max_retries 次后 Nack(requeue=false) 进 dlq
     # 队列参数不可变，改这里不会作用于已存在的队列，
     # 见 scripts/rabbitmq-ensure-dlq.sh
@@ -100,11 +108,12 @@ queue:
   # 按任务类型前缀拆分独立队列。留空 = 单队列模式（全部走 rabbitmq.queue）。
   # 启用后每个前缀一条独立消费循环，各自 prefetch / max_retries / DLQ；
   # 未列出的前缀仍回落 rabbitmq.queue。队列参数不可变，改已有队列需维护窗口重建。
-  # routing:
-  #   realtime:  { queue: my_go_study.tasks.realtime,  prefetch: 10, max_retries: 3 }
-  #   broadcast: { queue: my_go_study.tasks.broadcast, prefetch: 2,  max_retries: 3 }
-  #   payment:   { queue: my_go_study.tasks.payment,   prefetch: 2,  max_retries: 5 }
-  #   sms:       { queue: my_go_study.tasks.sms,       prefetch: 4,  max_retries: 5 }
+  # 已启用：realtime 广播量大但每条很快，payment 量小但涉及钱，分开互不挤占。
+  routing:
+    realtime:  { queue: my_go_study.tasks.realtime,  prefetch: 6, max_retries: 3 }
+    broadcast: { queue: my_go_study.tasks.broadcast, prefetch: 2, max_retries: 3 }
+    payment:   { queue: my_go_study.tasks.payment,   prefetch: 2, max_retries: 5 }
+    sms:       { queue: my_go_study.tasks.sms,       prefetch: 4, max_retries: 5 }
 
 # 认证邮件（email:send 任务由 worker 发送）。
 # smtp_host 为空时 worker 只用日志实现（token 打到日志，便于本地联调）。
@@ -173,6 +182,12 @@ sse:
   rate_limit_per_user_per_minute: 20
   conversation_ttl_seconds: 1800   # 停留会话滑动 TTL（30 分钟）
   max_turns: 10
+  # 双闸门：全局在途流上限 + 每用户在途流上限。
+  # 每用户 1 路：同一用户重复点选时新请求拿到 429，前端应先取消旧流再发起。
+  max_inflight: 32
+  max_inflight_per_user: 1
+  # 抢闸门等待：超过即 429 + Retry-After，避免请求堆在闸门前排队。
+  gate_wait_millis: 200
   openai:
     base_url: "https://api.openai.com/v1"
     model: "gpt-4o-mini"

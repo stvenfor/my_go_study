@@ -40,7 +40,8 @@ RUN arch="${TARGETARCH}" \
        fi \
     && cd app \
     && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH="$arch" go build -ldflags="-w -s" -o /app/bin/api ./cmd/api \
-    && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH="$arch" go build -ldflags="-w -s" -o /app/bin/worker ./cmd/worker
+    && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH="$arch" go build -ldflags="-w -s" -o /app/bin/worker ./cmd/worker \
+    && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH="$arch" go build -ldflags="-w -s" -o /app/bin/scheduler ./cmd/scheduler
 
 # 迁移 CLI（parity-p0-1）：一次性 migrate 服务用它在 API 启动前把 schema 推平。
 # 必须是带 postgres/pgx tag 的构建，否则报 unknown driver postgres；
@@ -65,6 +66,7 @@ RUN apk add --no-cache ca-certificates tzdata curl bash postgresql16-client \
 
 COPY --from=builder /app/bin/api /app/api
 COPY --from=builder /app/bin/worker /app/worker
+COPY --from=builder /app/bin/scheduler /app/scheduler
 COPY --from=builder /app/bin/migrate /app/migrate
 COPY --from=builder /app/configs /app/configs
 # API 启动要做版本校验（读 migrations/ 目录），迁移文件必须进镜像

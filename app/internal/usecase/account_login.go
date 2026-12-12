@@ -8,7 +8,10 @@ import (
 )
 
 const (
-	maxFailedLogins = 5
+	// maxFailedLogins 账号级锁定阈值。账号锁定是账号维度的「最后一道闸」，
+	// 防暴力破解主要靠 IP+账号限流（见 auth_rate_limiter.go），这里放宽到 10 次
+	// 以降低攻击者故意锁死他人账号的 DoS 风险。
+	maxFailedLogins = 10
 	accountLockFor  = 15 * time.Minute
 )
 

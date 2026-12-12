@@ -282,9 +282,41 @@ type RedisConfig struct {
 }
 
 // JWTConfig JWT 签发配置。
+//
+// 默认 access token 30 分钟（可用 expire_minutes 覆盖；expire_hours 仅保留旧配置兼容）。
+// previous_secrets 用于密钥轮换：新 token 用当前 secret + key_id 签发，旧 secret 仍可验签。
 type JWTConfig struct {
-	Secret      string `mapstructure:"secret"`
-	ExpireHours int    `mapstructure:"expire_hours"`
+	Secret          string   `mapstructure:"secret"`
+	ExpireHours     int      `mapstructure:"expire_hours"`
+	ExpireMinutes   int      `mapstructure:"expire_minutes"`
+	Issuer          string   `mapstructure:"issuer"`
+	Audience        string   `mapstructure:"audience"`
+	KeyID           string   `mapstructure:"key_id"`
+	PreviousSecrets []string `mapstructure:"previous_secrets"`
+}
+
+// IssuerOrDefault 返回 iss；未配置时用稳定默认值。
+func (j JWTConfig) IssuerOrDefault() string {
+	if v := strings.TrimSpace(j.Issuer); v != "" {
+		return v
+	}
+	return "wys-api"
+}
+
+// AudienceOrDefault 返回 aud；未配置时用稳定默认值。
+func (j JWTConfig) AudienceOrDefault() string {
+	if v := strings.TrimSpace(j.Audience); v != "" {
+		return v
+	}
+	return "wys-client"
+}
+
+// KeyIDOrDefault 返回当前签名密钥的 kid。
+func (j JWTConfig) KeyIDOrDefault() string {
+	if v := strings.TrimSpace(j.KeyID); v != "" {
+		return v
+	}
+	return "v1"
 }
 
 // AuthProviderLocal / AuthProviderSupabase 认证后端切换（见 docs/local-auth-postgres.md）。
@@ -303,6 +335,33 @@ type AuthConfig struct {
 	DevTestPhone            string   `mapstructure:"dev_test_phone"`
 	DevTestOTP              string   `mapstructure:"dev_test_otp"`
 	DevTestPassword         string   `mapstructure:"dev_test_password"`
+	// AllowInsecureHTTP 仅用于明确知道链路由内网明文承载时关闭 HTTPS 强制校验。
+	AllowInsecureHTTP bool `mapstructure:"allow_insecure_http"`
+	// EmailVerifyTTLHours 邮箱验证/找回密码 token 有效期，默认 24 小时。
+	EmailVerifyTTLHours int `mapstructure:"email_verify_ttl_hours"`
+	// RateLimitDisabled 仅用于测试/压测环境关闭认证限流。
+	RateLimitDisabled bool `mapstructure:"rate_limit_disabled"`
+}
+
+// EmailVerifyTTL 返回邮箱 token 有效期。
+func (a AuthConfig) EmailVerifyTTL() time.Duration {
+	if a.EmailVerifyTTLHours <= 0 {
+		return 24 * time.Hour
+	}
+	return time.Duration(a.EmailVerifyTTLHours) * time.Hour
+}
+
+// RequireHTTPSFor 正式环境默认 true；非正式环境 false。
+func (a AuthConfig) RequireHTTPSFor(appEnv string) bool {
+	if a.AllowInsecureHTTP {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(appEnv)) {
+	case "prod", "production":
+		return true
+	default:
+		return false
+	}
 }
 
 // ProviderName 归一化认证后端名称。
@@ -1006,16 +1065,22 @@ const (
 
 // SSEConfig AI 小石头 HTTP SSE 生成流配置。
 type SSEConfig struct {
-	Enabled                   bool            `mapstructure:"enabled"`
-	Provider                  string          `mapstructure:"provider"` // mock | openai_compatible
-	MaxPromptBytes            int             `mapstructure:"max_prompt_bytes"`
-	MaxTokens                 int             `mapstructure:"max_tokens"`
-	KeepaliveSeconds          int             `mapstructure:"keepalive_seconds"`
-	RequestTimeoutSeconds     int             `mapstructure:"request_timeout_seconds"`
-	RateLimitPerUserPerMinute int             `mapstructure:"rate_limit_per_user_per_minute"`
-	ConversationTTLSeconds    int             `mapstructure:"conversation_ttl_seconds"`
-	MaxTurns                  int             `mapstructure:"max_turns"`
-	OpenAI                    SSEOpenAIConfig `mapstructure:"openai"`
+	Enabled                   bool   `mapstructure:"enabled"`
+	Provider                  string `mapstructure:"provider"` // mock | openai_compatible
+	MaxPromptBytes            int    `mapstructure:"max_prompt_bytes"`
+	MaxTokens                 int    `mapstructure:"max_tokens"`
+	KeepaliveSeconds          int    `mapstructure:"keepalive_seconds"`
+	RequestTimeoutSeconds     int    `mapstructure:"request_timeout_seconds"`
+	RateLimitPerUserPerMinute int    `mapstructure:"rate_limit_per_user_per_minute"`
+	ConversationTTLSeconds    int    `mapstructure:"conversation_ttl_seconds"`
+	MaxTurns                  int    `mapstructure:"max_turns"`
+	// MaxInflight 全局在途流上限（所有用户合计），<=0 取 32。
+	MaxInflight int `mapstructure:"max_inflight"`
+	// MaxInflightPerUser 单用户在途流上限，<=0 取 1。
+	MaxInflightPerUser int `mapstructure:"max_inflight_per_user"`
+	// GateWaitMillis 抢闸门最长等待毫秒数，<=0 取 200；超时即 429。
+	GateWaitMillis int             `mapstructure:"gate_wait_millis"`
+	OpenAI         SSEOpenAIConfig `mapstructure:"openai"`
 }
 
 // SSEOpenAIConfig OpenAI 兼容上游（密钥优先环境变量）。
@@ -1081,6 +1146,30 @@ func (s SSEConfig) RequestTimeout() time.Duration {
 		return 120 * time.Second
 	}
 	return time.Duration(s.RequestTimeoutSeconds) * time.Second
+}
+
+// MaxInflightOrDefault 全局在途流上限。
+func (s SSEConfig) MaxInflightOrDefault() int {
+	if s.MaxInflight <= 0 {
+		return 32
+	}
+	return s.MaxInflight
+}
+
+// MaxInflightPerUserOrDefault 单用户在途流上限。
+func (s SSEConfig) MaxInflightPerUserOrDefault() int {
+	if s.MaxInflightPerUser <= 0 {
+		return 1
+	}
+	return s.MaxInflightPerUser
+}
+
+// GateWait 抢闸门最长等待时间。
+func (s SSEConfig) GateWait() time.Duration {
+	if s.GateWaitMillis <= 0 {
+		return 200 * time.Millisecond
+	}
+	return time.Duration(s.GateWaitMillis) * time.Millisecond
 }
 
 // normalizeAppEnv 把 APP_ENV 收敛到覆盖文件名口径（小写 + 去空白）：
@@ -1373,6 +1462,15 @@ func applySSEDefaults(cfg *Config) {
 	if cfg.SSE.MaxTurns <= 0 {
 		cfg.SSE.MaxTurns = 10
 	}
+	if cfg.SSE.MaxInflight <= 0 {
+		cfg.SSE.MaxInflight = 32
+	}
+	if cfg.SSE.MaxInflightPerUser <= 0 {
+		cfg.SSE.MaxInflightPerUser = 1
+	}
+	if cfg.SSE.GateWaitMillis <= 0 {
+		cfg.SSE.GateWaitMillis = 200
+	}
 	if strings.TrimSpace(cfg.SSE.OpenAI.BaseURL) == "" {
 		cfg.SSE.OpenAI.BaseURL = "https://api.openai.com/v1"
 	}
@@ -1515,10 +1613,14 @@ func (d DatabaseConfig) ConnMaxLifetime() time.Duration {
 	return time.Duration(d.ConnMaxLifetimeMinutes) * time.Minute
 }
 
-// JWTExpire 返回 token 过期时长。
+// JWTExpire 返回 access token 过期时长。
+// 优先级：expire_minutes > expire_hours（旧配置）> 默认 30 分钟。
 func (j JWTConfig) JWTExpire() time.Duration {
-	if j.ExpireHours <= 0 {
-		return 72 * time.Hour
+	if j.ExpireMinutes > 0 {
+		return time.Duration(j.ExpireMinutes) * time.Minute
 	}
-	return time.Duration(j.ExpireHours) * time.Hour
+	if j.ExpireHours > 0 {
+		return time.Duration(j.ExpireHours) * time.Hour
+	}
+	return 30 * time.Minute
 }

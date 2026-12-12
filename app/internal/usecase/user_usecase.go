@@ -19,10 +19,13 @@ type RegisterInput struct {
 	Username string
 	Password string
 	Email    string
+	// DeviceID 可选：用于把 access/refresh token 绑定到设备，登出时按设备吊销。
+	DeviceID string
 }
 
 // LoginInput 登录入参。
 type LoginInput struct {
 	Username string
 	Password string
+	DeviceID string
 }

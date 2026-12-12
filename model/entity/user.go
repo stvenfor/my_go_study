@@ -28,9 +28,11 @@ type User struct {
 	LastLoginAt       *time.Time `json:"last_login_at,omitempty"`
 	AvatarURL         string     `gorm:"type:text" json:"avatar_url,omitempty"`
 	CurrentStoreID    *int       `gorm:"column:current_store_id" json:"current_store_id,omitempty"`
-	CreatedAt         time.Time  `json:"created_at"`
-	UpdatedAt         time.Time  `json:"updated_at"`
-	DeletedAt         *time.Time `json:"-"`
+	// TokenVersion 账号级 token 版本。改密/注销时自增，可一次性作废所有 access token。
+	TokenVersion int32      `gorm:"not null;default:0" json:"-"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+	DeletedAt    *time.Time `json:"-"`
 }
 
 func (User) TableName() string { return UsersTable }

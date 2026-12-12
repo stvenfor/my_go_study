@@ -52,3 +52,19 @@ type RefreshTokenRequest struct {
 	SessionID    string `json:"session_id"`
 	Platform     string `json:"platform" binding:"omitempty,oneof=android ios"`
 }
+
+// VerifyEmailRequest 邮箱验证链接 token。
+type VerifyEmailRequest struct {
+	Token string `json:"token" binding:"required"`
+}
+
+// ForgotPasswordRequest 发起找回密码。
+type ForgotPasswordRequest struct {
+	Email string `json:"email" binding:"required,email,max=128"`
+}
+
+// ResetPasswordRequest 用邮件 token 重置密码。
+type ResetPasswordRequest struct {
+	Token       string `json:"token" binding:"required"`
+	NewPassword string `json:"new_password" binding:"required,max=72"`
+}

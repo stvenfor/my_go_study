@@ -29,8 +29,9 @@ func LocalSessionAuth(jwtMgr *jwtmanager.Manager, sessionUC *usecase.DeviceSessi
 		}
 
 		user := pkgauth.SupabaseUser{
-			ID:    claims.Subject,
-			Email: claims.Email,
+			ID:           claims.Subject,
+			Email:        claims.Email,
+			TokenVersion: claims.TokenVersion,
 		}
 
 		sessionID := strings.TrimSpace(c.GetHeader(HeaderSessionID))

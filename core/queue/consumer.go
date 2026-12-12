@@ -168,7 +168,10 @@ func (c *Consumer) consume(ctx context.Context, h Dispatcher, deliveries <-chan 
 				return fmt.Errorf("rabbitmq deliveries closed")
 			}
 			c.inflight.Add(1)
+			// 在途消息数（对照 prefetch）：长期贴近 prefetch 说明消费跟不上入队。
+			metrics.MQInflight.WithLabelValues(c.queue).Inc()
 			go func() {
+				defer metrics.MQInflight.WithLabelValues(c.queue).Dec()
 				defer c.inflight.Done()
 				c.handle(ctx, h, d)
 			}()

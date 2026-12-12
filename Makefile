@@ -15,7 +15,7 @@ export PATH := $(shell go env GOPATH)/bin:$(PATH)
 # 飞书富文本页推送：lark-cli 路径 + 目标文档 obj_token
 LARK_CLI ?= lark-cli
 FEISHU_AUTH_DOC ?= KIsUdqqRfocxiYxuzhHcUKFYnlh
-.PHONY: run run-worker build build-worker build-all test test-all tidy air migrate-up migrate-down migrate-status migrate-baseline migrate-force docker-up docker-down docker-build lan-up lan-down lan-run lan-run-worker sync-lan-ip import-supabase seed-analytics clean deps-up test-transactions check-rls check-secrets test-realtime test-single-device-login test-phone-otp-login test-queue-push trigger-hourly-notify test-scheduled-notify push-notify-user test-auth-refresh-logout proto feishu-push-auth test-integration lint vet agent-pre check-go
+.PHONY: run run-worker run-scheduler build build-worker build-all test test-all tidy air migrate-up migrate-down migrate-status migrate-baseline migrate-force docker-up docker-down docker-build lan-up lan-down lan-run lan-run-worker sync-lan-ip import-supabase seed-analytics clean deps-up test-transactions check-rls check-secrets test-realtime test-single-device-login test-phone-otp-login test-queue-push trigger-hourly-notify test-scheduled-notify push-notify-user test-auth-refresh-logout proto feishu-push-auth test-integration lint vet agent-pre check-go
 
 proto:
 	@command -v protoc >/dev/null 2>&1 || { echo "需要 protoc: brew install protobuf"; exit 1; }
@@ -32,6 +32,10 @@ run:
 run-worker:
 	./scripts/load-env.sh go -C $(APP_DIR) run $(WORKER_PATH)
 
+# 定时任务进程（整点通知 / 支付查单）：只入队不执行，固定单副本运行。
+run-scheduler:
+	./scripts/load-env.sh go -C $(APP_DIR) run ./cmd/scheduler
+
 # 拆分后的独立服务（P4）：只开 gRPC，需先配置 grpc.internal_token
 run-catalog:
 	./scripts/load-env.sh go -C $(APP_DIR) run ./cmd/catalog
@@ -43,6 +47,7 @@ build:
 	@mkdir -p $(BIN_DIR)
 	go -C $(APP_DIR) build -o ../$(BIN_DIR)/api $(MAIN_PATH)
 	go -C $(APP_DIR) build -o ../$(BIN_DIR)/worker $(WORKER_PATH)
+	go -C $(APP_DIR) build -o ../$(BIN_DIR)/scheduler ./cmd/scheduler
 
 build-worker:
 	@mkdir -p $(BIN_DIR)

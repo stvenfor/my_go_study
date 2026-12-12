@@ -19,13 +19,14 @@ import (
 
 // SseController SSE 生成流控制器。
 type SseController struct {
-	uc  *usecase.CompletionUsecase
-	cfg config.SSEConfig
+	uc   *usecase.CompletionUsecase
+	cfg  config.SSEConfig
+	gate *StreamGate
 }
 
-// NewSseController 创建控制器。
-func NewSseController(uc *usecase.CompletionUsecase, cfg config.SSEConfig) *SseController {
-	return &SseController{uc: uc, cfg: cfg}
+// NewSseController 创建控制器。gate 为 nil 时不做在途限制（仅测试场景）。
+func NewSseController(uc *usecase.CompletionUsecase, cfg config.SSEConfig, gate *StreamGate) *SseController {
+	return &SseController{uc: uc, cfg: cfg, gate: gate}
 }
 
 // Completions POST /api/v1/sse/completions
@@ -56,6 +57,18 @@ func (ctrl *SseController) Completions(c *gin.Context) {
 			ucReq.MaxTokens = *req.Options.MaxTokens
 		}
 	}
+
+	// 抢闸门在开流之前：抢不到就不启动上游生成，避免白跑一次 Provider 调用。
+	// 用户键带 feature 前缀：全局门共用，每用户门按功能各算一路，
+	// 否则「AI 小石头流着 + 客服 Agent 也流着」会被误判成同一用户抢名额。
+	release, blockedBy := ctrl.gate.Acquire(c.Request.Context(), "sse:"+user.ID)
+	if release == nil {
+		// Retry-After 让客户端退避，否则立刻重试只会把闸门再挤一次。
+		c.Header("Retry-After", "1")
+		response.BackendError(c, http.StatusTooManyRequests, "too many concurrent streams ("+blockedBy+")")
+		return
+	}
+	defer release()
 
 	streamCtx := c.Request.Context()
 	if timeout := ctrl.cfg.RequestTimeout(); timeout > 0 {

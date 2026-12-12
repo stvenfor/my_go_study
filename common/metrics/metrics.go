@@ -2,6 +2,7 @@
 package metrics
 
 import (
+	"database/sql"
 	"net/http"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -59,6 +60,30 @@ var (
 		},
 		[]string{"name"},
 	)
+	// AuthLoginTotal 认证入口结果（provider=local/supabase, result=success/failure, reason）。
+	AuthLoginTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "auth_login_total",
+			Help: "Authentication attempts by provider, result, and failure reason.",
+		},
+		[]string{"provider", "result", "reason"},
+	)
+	// AuthRefreshTotal refresh token 结果；reused 表示检测到 token 复用并吊销 family。
+	AuthRefreshTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "auth_refresh_total",
+			Help: "Refresh token attempts by result (success/failure/reused).",
+		},
+		[]string{"provider", "result"},
+	)
+	// AuthPasswordResetTotal 找回密码流程计数。
+	AuthPasswordResetTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "auth_password_reset_total",
+			Help: "Password reset requests by stage (requested/completed/failed).",
+		},
+		[]string{"stage"},
+	)
 	// MQPublishTotal 入队结果（type=任务类型, result=ok/error）。
 	MQPublishTotal = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
@@ -92,6 +117,40 @@ var (
 		},
 		[]string{"result"},
 	)
+	// SSEInflight 在途 SSE 流数量（scope=global 全进程合计 / user 已占用用户名额合计）。
+	// 与 sse.max_inflight / max_inflight_per_user 对照看：贴着上限说明该扩容或该限流。
+	SSEInflight = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "sse_inflight",
+			Help: "In-flight SSE streams by scope (global/user).",
+		},
+		[]string{"scope"},
+	)
+	// SSERejectedTotal 被闸门拒绝的 SSE 请求数（reason=global/user）。
+	SSERejectedTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "sse_rejected_total",
+			Help: "SSE requests rejected by the inflight gate, by which gate (global/user).",
+		},
+		[]string{"reason"},
+	)
+	// HTTPInflight 路由级 bulkhead 的在途请求数（limiter=闸门名）。
+	HTTPInflight = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "http_inflight",
+			Help: "In-flight HTTP requests inside a route-level bulkhead, by limiter name.",
+		},
+		[]string{"limiter"},
+	)
+	// MQInflight 每条队列正在处理的消息数（queue=队列名）。
+	// prefetch 是上限，这个值长期接近 prefetch 说明消费跟不上入队。
+	MQInflight = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "mq_inflight",
+			Help: "Messages currently being handled, by queue name.",
+		},
+		[]string{"queue"},
+	)
 )
 
 func init() {
@@ -104,10 +163,17 @@ func init() {
 		ESSearchTotal,
 		ESOutboxRelayTotal,
 		DegradedPathsTotal,
+		AuthLoginTotal,
+		AuthRefreshTotal,
+		AuthPasswordResetTotal,
 		MQPublishTotal,
 		MQConsumeTotal,
 		MQConsumeDuration,
 		MQOutboxRelayTotal,
+		SSEInflight,
+		SSERejectedTotal,
+		HTTPInflight,
+		MQInflight,
 	)
 }
 
@@ -144,6 +210,50 @@ func NewDepthCollector(name, help string, labels map[string]string, fn func() (f
 	return &depthCollector{
 		desc: prometheus.NewDesc(name, help, nil, prometheus.Labels(labels)),
 		fn:   fn,
+	}
+}
+
+// dbPoolCollector 把 database/sql 连接池状态暴露出来。
+//
+// 连接池耗尽的典型表现是「接口变慢但没报错」：goroutine 数在涨、错误率正常，
+// 所有请求都卡在等连接上。只暴露 goroutine 看不出这个，所以这里补上「等连接
+// 的累计时长/次数」，直接从指标上定位排队。
+type dbPoolCollector struct {
+	db      *sql.DB
+	inUse   *prometheus.Desc
+	idle    *prometheus.Desc
+	maxOpen *prometheus.Desc
+	wait    *prometheus.Desc
+	waitCnt *prometheus.Desc
+}
+
+func (c *dbPoolCollector) Describe(ch chan<- *prometheus.Desc) {
+	ch <- c.inUse
+	ch <- c.idle
+	ch <- c.maxOpen
+	ch <- c.wait
+	ch <- c.waitCnt
+}
+
+func (c *dbPoolCollector) Collect(ch chan<- prometheus.Metric) {
+	st := c.db.Stats()
+	ch <- prometheus.MustNewConstMetric(c.inUse, prometheus.GaugeValue, float64(st.InUse))
+	ch <- prometheus.MustNewConstMetric(c.idle, prometheus.GaugeValue, float64(st.Idle))
+	ch <- prometheus.MustNewConstMetric(c.maxOpen, prometheus.GaugeValue, float64(st.MaxOpenConnections))
+	ch <- prometheus.MustNewConstMetric(c.wait, prometheus.CounterValue, st.WaitDuration.Seconds())
+	ch <- prometheus.MustNewConstMetric(c.waitCnt, prometheus.CounterValue, float64(st.WaitCount))
+}
+
+// NewDBPoolCollector 采集 sql.DB 连接池指标：
+// db_pool_in_use / db_pool_idle / db_pool_max_open / db_pool_wait_seconds_total / db_pool_wait_count_total。
+func NewDBPoolCollector(db *sql.DB) prometheus.Collector {
+	return &dbPoolCollector{
+		db:      db,
+		inUse:   prometheus.NewDesc("db_pool_in_use", "Connections currently in use.", nil, nil),
+		idle:    prometheus.NewDesc("db_pool_idle", "Idle connections in the pool.", nil, nil),
+		maxOpen: prometheus.NewDesc("db_pool_max_open", "Configured max open connections.", nil, nil),
+		wait:    prometheus.NewDesc("db_pool_wait_seconds_total", "Total time blocked waiting for a connection.", nil, nil),
+		waitCnt: prometheus.NewDesc("db_pool_wait_count_total", "Total number of waits for a connection.", nil, nil),
 	}
 }
 

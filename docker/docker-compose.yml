@@ -147,6 +147,14 @@ services:
     ports:
       - "8080:8080"
       - "9090:9090"
+    # 资源上限：一个进程吃满不会拖垮同机 redis/rabbitmq/prometheus。
+    # 数值按「正常 QPS 峰值 + SSE 32 路在途」留余量，触发限制时先表现为延迟上升。
+    cpus: "2.0"
+    mem_limit: 1g
+    mem_reservation: 512m
+    # 退出宽限 > handler_timeout_seconds(30s)：给在途请求与 SSE 流收尾，
+    # 否则 docker 默认 10s 就 SIGKILL，会打断事务和落库。
+    stop_grace_period: 40s
     volumes:
       - ../logs:/app/logs
     healthcheck:
@@ -189,10 +197,52 @@ services:
       SUPABASE_URL: ${SUPABASE_URL:-}
       SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
       SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      # 只读指标端口：容器内监听所有网卡供 Prometheus（同网络）抓取，不对宿主机映射端口。
+      WORKER_METRICS_ADDR: ${WORKER_METRICS_ADDR:-0.0.0.0:9101}
     command: ["/app/worker"]
+    # 消费进程是内存增长的主要来源（每条在途消息一份 payload + 下游连接）：
+    # 卡住上限让它先被 OOM kill 重启，而不是把整机内存吃光。
+    cpus: "1.0"
+    mem_limit: 512m
+    mem_reservation: 256m
+    # 优雅退出顺序：cancel → Run 返回 → Wait() 等在途消息（最长 handler_timeout 30s）。
+    # 宽限必须覆盖这段，否则被 SIGKILL 的消息会重投（at-least-once，重复执行）。
+    stop_grace_period: 45s
     volumes:
       - ../logs:/app/logs
     # 镜像默认 HEALTHCHECK 打 /health；worker 无 HTTP，必须关闭
+    healthcheck:
+      disable: true
+
+  # 定时任务进程：整点通知 / 支付查单只做「到点入队」，执行仍在 worker。
+  # 必须单副本（deploy.replicas 固定 1）：ticker 多副本会重复入队。
+  scheduler:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        GOPROXY: ${GOPROXY:-https://goproxy.cn,direct}
+    image: my_go_study-app:latest
+    container_name: my_go_study_scheduler
+    restart: unless-stopped
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      replicas: 1
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET 必填：本地见 .env.example，部署须注入随机串（不再有兜底默认值）}
+      QUEUE_ENABLED: ${QUEUE_ENABLED:-true}
+    command: ["/app/scheduler"]
+    cpus: "0.5"
+    mem_limit: 128m
+    volumes:
+      - ../logs:/app/logs
+    # 与 worker 同理：镜像默认 HEALTHCHECK 打 /health，本进程无 HTTP
     healthcheck:
       disable: true
 

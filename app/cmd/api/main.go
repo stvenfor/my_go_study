@@ -128,6 +128,9 @@ func run() error {
 	}
 	defer sqlDB.Close()
 
+	// 连接池指标：等连接时长才是「池子不够」的直接证据（goroutine 数看不出来）。
+	metrics.Registry.MustRegister(metrics.NewDBPoolCollector(sqlDB))
+
 	// 启动期唯一 DDL 入口（parity-p0-1）：auto_migrate=false 时这里一条 DDL 都不跑，
 	// 只校验 schema_migrations 版本，落后即拒绝启动。
 	if err := schemaboot.Boot(db, schemaboot.Options{
@@ -225,14 +228,17 @@ func run() error {
 	var articleSvc *article.Service
 
 	var accountGate gin.HandlerFunc
+	var verifiedGate gin.HandlerFunc
 	businessEnabled := cfg.Auth.IsLocalProvider() || cfg.Supabase.Enabled()
 	if cfg.Auth.IsLocalProvider() {
-		localAuth := usecase.NewLocalAuthUsecase(db, jwtMgr, cfg.Auth, cfg.AppEnv)
+		authStack := buildLocalAuthStack(db, redisClient, jwtMgr, cfg)
+		localAuth := authStack.Auth
 		sessionAuthUC = localAuth
 		phoneOTPUC = localAuth
 		wechatLoginUC = usecase.NewWeChatAuthUsecase(cfg.ThirdParty, localAuth)
 		huaweiLoginUC = usecase.NewHuaweiAuthUsecase(cfg.ThirdParty, localAuth)
-		accountGate = middleware.RequireActiveAccount(localAuth)
+		accountGate = authStack.AccountGate
+		verifiedGate = authStack.VerifiedGate
 		profileRepo := postgres.NewProfileRepository(db)
 		storeStatsRepo := postgres.NewStoreStatsRepository(db)
 		profileUC = usecase.NewProfileUsecase(profileRepo, storeStatsRepo)
@@ -382,6 +388,8 @@ func run() error {
 
 	if businessEnabled {
 		hub := wshandler.NewHub()
+		// SSE / 客服 Agent 共用一个全局在途闸门（各自每用户名额独立计数）。
+		streamGate := controller.NewStreamGate(cfg.SSE)
 		ticketRepo := redisrepo.NewWSTicketRepository(redisClient)
 		eventRepo := redisrepo.NewRealtimeEventRepository(redisClient)
 		presenceRepo := redisrepo.NewPresenceRepository(redisClient)
@@ -480,11 +488,13 @@ func run() error {
 			convRepo := redisrepo.NewConversationRepository(redisClient)
 			limiter := usecase.NewMemoryRateLimiter(cfg.SSE.RateLimitPerUserPerMinute)
 			completionUC := usecase.NewCompletionUsecase(streamProvider, convRepo, limiter, cfg.SSE)
-			sseController = controller.NewSseController(completionUC, cfg.SSE)
+			sseController = controller.NewSseController(completionUC, cfg.SSE, streamGate)
 			log.Info("SSE completions 已启用",
 				zap.String("provider", cfg.SSE.ProviderName()),
 				zap.Int("conversation_ttl_seconds", cfg.SSE.ConversationTTLSeconds),
 				zap.Int("max_turns", cfg.SSE.MaxTurnsOrDefault()),
+				zap.Int("max_inflight", cfg.SSE.MaxInflightOrDefault()),
+				zap.Int("max_inflight_per_user", cfg.SSE.MaxInflightPerUserOrDefault()),
 			)
 		}
 
@@ -494,7 +504,7 @@ func run() error {
 				csOpts = append(csOpts, usecase.WithRetriever(r), usecase.WithLLM(llm))
 			}
 			csUC := usecase.NewCsAgentUsecase(transactionSvc, cfg.CsAgent, csOpts...)
-			csAgentController = controller.NewCsAgentController(csUC, cfg.CsAgent)
+			csAgentController = controller.NewCsAgentController(csUC, cfg.CsAgent, streamGate)
 			log.Info("客服 Agent 已启用",
 				zap.String("provider", cfg.CsAgent.Provider),
 				zap.String("model", cfg.CsAgent.ModelName()),
@@ -673,6 +683,7 @@ func run() error {
 		Supabase:           cfg.Supabase,
 		DeviceSessionUC:    deviceSessionUC,
 		AccountGate:        accountGate,
+		VerifiedGate:       verifiedGate,
 		SessionAuth:        sessionAuth,
 		DomainRouters:      domainRouters,
 	})
@@ -906,6 +917,8 @@ func autoMigrate(db *gorm.DB) error {
 	if err := db.AutoMigrate(
 		&entity.User{},
 		&entity.AuthRefreshToken{},
+		&entity.AuthEmailToken{},
+		&entity.AuthLoginAudit{},
 		&entity.Transaction{},
 		&entity.TransactionRecord{},
 		&entity.AnalyticsRecord{},

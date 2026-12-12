@@ -73,8 +73,9 @@ func (h *Hub) Unregister(client *Client) {
 		}
 	}
 
-	// 关闭 send 通道 → writePump 退出 → TCP 连接释放
-	close(client.send)
+	// 只发关闭信号（不关 send）：广播方的 Send 与本次 Unregister 并发时，
+	// 关闭数据通道会 panic；writePump 收到 done 后自行退出并释放 TCP。
+	client.closeSignal()
 }
 
 // BroadcastToUser 向**指定用户**的所有连接推送（需已 sub 对应 topic）。

@@ -31,16 +31,8 @@ var (
 	ErrSupabaseUnavailable       = errors.New("supabase unavailable")
 )
 
-type SupabaseAuthOutput struct {
-	Token        string
-	RefreshToken string
-	UserID       string
-	Username     string
-	Email        string
-	Status       int16
-	Phone        string
-	AvatarURL    string
-}
+// SupabaseAuthOutput 兼容旧名：认证结果已收敛为领域模型 AuthSession。
+type SupabaseAuthOutput = AuthSession
 
 type SupabaseAuthUsecase struct {
 	sb *pkgsb.Client
@@ -56,8 +48,8 @@ func (u *SupabaseAuthUsecase) Register(ctx context.Context, input RegisterInput)
 	if email == "" || input.Password == "" {
 		return nil, ErrInvalidParams
 	}
-	if len(input.Password) < 6 {
-		return nil, ErrInvalidParams
+	if err := ValidatePassword(input.Password); err != nil {
+		return nil, err
 	}
 
 	metadata := map[string]interface{}{}

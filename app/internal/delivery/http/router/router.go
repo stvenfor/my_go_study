@@ -44,6 +44,8 @@ type Options struct {
 	Supabase           config.SupabaseConfig
 	DeviceSessionUC    *usecase.DeviceSessionUsecase
 	AccountGate        gin.HandlerFunc
+	// VerifiedGate 敏感接口的邮箱验证门（local provider 注入）。
+	VerifiedGate gin.HandlerFunc
 
 	// SessionAuth 业务会话中间件（LocalSessionAuth / SupabaseSessionAuth）。
 	// 为 nil 时 Setup 按 Config 自行构造，兼容旧调用方。
@@ -63,6 +65,8 @@ func Setup(opts Options) *gin.Engine {
 	r.Use(middleware.CORS())
 	r.Use(middleware.PrometheusHTTP())
 	r.Use(middleware.RequestLogger(opts.Log))
+	// 路由级 bulkhead：重接口打满时快速 503，不拖垮轻接口（数值是单实例在途请求数）。
+	r.Use(middleware.InflightLimitByPrefix(bulkheadLimits()))
 
 	r.GET("/health", func(c *gin.Context) {
 		c.JSON(200, gin.H{"status": "ok"})
@@ -84,7 +88,7 @@ func Setup(opts Options) *gin.Engine {
 		}
 	}
 
-	registerUserRoutes(v1, opts.JWTManager, opts.UserHandler, sessionAuth, opts.AccountGate, opts.AddressController)
+	registerUserRoutes(v1, opts.JWTManager, opts.UserHandler, sessionAuth, opts.AccountGate, opts.VerifiedGate, opts.AddressController, opts.Config)
 
 	if businessAuth && opts.ProfileController != nil && sessionAuth != nil {
 		registerProfileRoutes(v1, sessionAuth, opts.ProfileController, opts.AccountGate)
@@ -128,6 +132,18 @@ func Setup(opts Options) *gin.Engine {
 	}
 
 	return r
+}
+
+// bulkheadLimits 重接口的并发上限，按 URL 前缀分组。
+//
+// 这三类接口都要开事务、跨服务调用或查 ES，单实例并发过高时表现为整体延迟抬升；
+// 限在「够用」的量级，超出的请求拿 503 + Retry-After，比排队把连接占满更可控。
+func bulkheadLimits() map[string]int {
+	return map[string]int{
+		"/api/v1/mall":         64,
+		"/api/v1/transactions": 48,
+		"/api/v1/search":       32,
+	}
 }
 
 // metricsAccessGuard 把 /metrics 限定为本机可达（h7）：

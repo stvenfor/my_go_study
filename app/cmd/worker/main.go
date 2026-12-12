@@ -7,12 +7,15 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"app/internal/access"
 	orderclient "app/internal/client/order"
@@ -29,6 +32,7 @@ import (
 	"app/internal/wallet"
 	"common/config"
 	"common/logger"
+	"common/metrics"
 	"core/database"
 	"core/jpush"
 	"core/queue"
@@ -218,8 +222,19 @@ func run() error {
 		runWG.Wait()
 	}()
 
-	go queue.RunHourlyNotifyTicker(ctx, queueClient, *cfg, log)
-	go queue.RunPaymentJobsTicker(ctx, queueClient, *cfg, log)
+	// 定时任务（整点通知 / 支付查单）在 cmd/scheduler 里：ticker 要求单副本，
+	// worker 要能横向扩，两者绑在一起会把任务重复入队。这里只消费。
+
+	// 指标端口：worker 没有业务 HTTP，但 mq_inflight / go_goroutines 只有消费进程看得到，
+	// 所以单独开一个只读 /metrics（默认只听本机；容器内由 compose 注入 0.0.0.0 供 Prometheus 抓）。
+	metricsSrv := startMetricsServer(log)
+	defer func() {
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer shutdownCancel()
+		if err := metricsSrv.Shutdown(shutdownCtx); err != nil {
+			log.Warn("关闭 Worker 指标端口失败", zap.Error(err))
+		}
+	}()
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
@@ -234,4 +249,24 @@ func run() error {
 	}
 	log.Info("Worker 已关闭")
 	return nil
+}
+
+// startMetricsServer 启动只读指标端口（WORKER_METRICS_ADDR，默认 127.0.0.1:9101）。
+//
+// 端口起不来只告警、不影响消费：指标是观测手段，不能成为消费链路的启动前置条件。
+func startMetricsServer(log *zap.Logger) *http.Server {
+	addr := strings.TrimSpace(os.Getenv("WORKER_METRICS_ADDR"))
+	if addr == "" {
+		addr = "127.0.0.1:9101"
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", metrics.Handler())
+	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go func() {
+		log.Info("Worker 指标端口已启动", zap.String("addr", addr))
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Warn("Worker 指标端口启动失败", zap.String("addr", addr), zap.Error(err))
+		}
+	}()
+	return srv
 }

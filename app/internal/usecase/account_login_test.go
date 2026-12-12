@@ -7,18 +7,18 @@ import (
 	"model/entity"
 )
 
-func TestApplyFailedLoginLocksOnFifth(t *testing.T) {
+func TestApplyFailedLoginLocksOnTenth(t *testing.T) {
 	now := time.Date(2026, 9, 21, 12, 0, 0, 0, time.UTC)
 	user := &entity.User{Status: entity.UserStatusActive}
-	for i := 0; i < 4; i++ {
+	for i := 0; i < 9; i++ {
 		applyFailedLogin(user, now)
 	}
-	if user.Status != entity.UserStatusActive || user.FailedLoginCount != 4 {
-		t.Fatalf("before fifth: status=%d count=%d", user.Status, user.FailedLoginCount)
+	if user.Status != entity.UserStatusActive || user.FailedLoginCount != 9 {
+		t.Fatalf("before tenth: status=%d count=%d", user.Status, user.FailedLoginCount)
 	}
 	applyFailedLogin(user, now)
-	if user.Status != entity.UserStatusLocked || user.FailedLoginCount != 5 {
-		t.Fatalf("fifth: status=%d count=%d", user.Status, user.FailedLoginCount)
+	if user.Status != entity.UserStatusLocked || user.FailedLoginCount != 10 {
+		t.Fatalf("tenth: status=%d count=%d", user.Status, user.FailedLoginCount)
 	}
 	if user.LockedUntil == nil || !user.LockedUntil.Equal(now.Add(15*time.Minute)) {
 		t.Fatalf("locked_until=%v", user.LockedUntil)

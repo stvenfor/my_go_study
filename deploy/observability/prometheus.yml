@@ -17,3 +17,10 @@ scrape_configs:
       - targets: ["app:8080"]
         labels:
           service: my_go_study_api
+  # Worker 的指标（mq_inflight / go_goroutines）只在消费进程内，必须单独抓。
+  - job_name: worker
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["worker:9101"]
+        labels:
+          service: my_go_study_worker

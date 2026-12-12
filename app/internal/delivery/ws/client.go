@@ -42,6 +42,12 @@ type Client struct {
 	// send：待发送消息队列，缓冲 32 条，避免瞬时广播阻塞
 	send chan entity.RealtimeEnvelope
 
+	// done：连接关闭信号。Unregister 只关它、不关 send。
+	// 关闭真正用于发送的 send 会让「并发的 Send」panic（向已关闭 channel 发送无法被
+	// select default 兜住），所以数据通道永不关闭，退出统一走 done。
+	done      chan struct{}
+	closeOnce sync.Once
+
 	// auth 成功后由 handler 填充
 	userID    string
 	sessionID string // 本次 WS 会话 ID，便于日志追踪
@@ -59,8 +65,14 @@ func NewClient(hub *Hub, conn *websocket.Conn, log *zap.Logger) *Client {
 		conn:   conn,
 		log:    log,
 		send:   make(chan entity.RealtimeEnvelope, 32),
+		done:   make(chan struct{}),
 		topics: make(map[string]struct{}),
 	}
+}
+
+// closeSignal 标记连接已注销，可重复调用（sync.Once 保证只关一次）。
+func (c *Client) closeSignal() {
+	c.closeOnce.Do(func() { close(c.done) })
 }
 
 // IsSubscribed 广播前检查：只有订阅了 topic 的连接才收 event。
@@ -100,8 +112,15 @@ func (c *Client) Unsubscribe(topics []string) []string {
 }
 
 // Send 非阻塞入队。队列满则丢弃并打日志，避免拖死 Hub。
+// 连接已注销时直接丢弃：Hub 广播拿到的 client 快照可能已经断开。
 func (c *Client) Send(envelope entity.RealtimeEnvelope) {
 	select {
+	case <-c.done:
+		return
+	default:
+	}
+	select {
+	case <-c.done:
 	case c.send <- envelope:
 	default:
 		c.log.Warn("ws send buffer full", zap.String("userId", c.userID))
@@ -148,13 +167,14 @@ func (c *Client) writePump() {
 
 	for {
 		select {
-		case envelope, ok := <-c.send:
+		case <-c.done:
+			// 连接已从 Hub 注销：发 Close 帧优雅退出
 			_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
-			if !ok {
-				// send 通道被 Hub 关闭，发 Close 帧优雅退出
-				_ = c.conn.WriteMessage(websocket.CloseMessage, []byte{})
-				return
-			}
+			_ = c.conn.WriteMessage(websocket.CloseMessage, []byte{})
+			return
+
+		case envelope := <-c.send:
+			_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
 			data, err := json.Marshal(envelope)
 			if err != nil {
 				continue

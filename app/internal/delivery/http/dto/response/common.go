@@ -24,7 +24,15 @@ const (
 	// access JWT 无效 / 未带 Authorization；客户端 tryRefresh → 失败再清会话。
 	CodeTokenInvalid = 10023
 	// 短信/邮箱验证码错误或过期。
-	CodeInvalidOTP    = 10024
+	CodeInvalidOTP = 10024
+	// 认证限流触发；客户端应退避重试，不要立即重放。
+	CodeRateLimited = 10025
+	// 密码强度不足。
+	CodeWeakPassword = 10026
+	// 需要先完成邮箱验证。
+	CodeEmailUnverified = 10027
+	// access token 因改密/注销被版本号作废；客户端应清会话重新登录。
+	CodeTokenRevoked  = 10028
 	CodeInternalError = 50000
 )
 

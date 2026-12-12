@@ -3,7 +3,9 @@
 // 作用：校验 Supabase access token（业务 API 中间件的核心）
 //
 // 【初学者】为什么不本地解析 JWT？
-//   调 Supabase /auth/v1/user 由官方校验签名与过期，避免自己维护 JWT 密钥逻辑。
+//
+//	调 Supabase /auth/v1/user 由官方校验签名与过期，避免自己维护 JWT 密钥逻辑。
+//
 // =============================================================================
 package auth
 
@@ -20,9 +22,11 @@ import (
 
 // SupabaseUser 从 token 解析出的用户摘要，注入 Gin Context 供 Controller 使用。
 type SupabaseUser struct {
-	ID    string `json:"id"`    // UUID，与 transactions.user_id 对应
+	ID    string `json:"id"` // UUID，与 transactions.user_id 对应
 	Email string `json:"email"`
 	Phone string `json:"phone"`
+	// TokenVersion 本地认证的账号 token 版本（Supabase 模式恒为 0）。
+	TokenVersion int32 `json:"-"`
 }
 
 type userResponse struct {

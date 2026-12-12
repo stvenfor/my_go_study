@@ -16,13 +16,14 @@ import (
 
 // CsAgentController 客服 Agent 控制器。
 type CsAgentController struct {
-	uc  *usecase.CsAgentUsecase
-	cfg config.CsAgentConfig
+	uc   *usecase.CsAgentUsecase
+	cfg  config.CsAgentConfig
+	gate *StreamGate
 }
 
-// NewCsAgentController 创建控制器。
-func NewCsAgentController(uc *usecase.CsAgentUsecase, cfg config.CsAgentConfig) *CsAgentController {
-	return &CsAgentController{uc: uc, cfg: cfg}
+// NewCsAgentController 创建控制器。gate 为 nil 时不做在途限制（仅测试场景）。
+func NewCsAgentController(uc *usecase.CsAgentUsecase, cfg config.CsAgentConfig, gate *StreamGate) *CsAgentController {
+	return &CsAgentController{uc: uc, cfg: cfg, gate: gate}
 }
 
 // Chat POST /api/v1/cs-agent/chat
@@ -38,6 +39,15 @@ func (ctrl *CsAgentController) Chat(c *gin.Context) {
 		response.BackendError(c, http.StatusBadRequest, "invalid request")
 		return
 	}
+
+	// 与 SSE 共用全局闸门，但每用户名额带 feature 前缀单独计数。
+	release, blockedBy := ctrl.gate.Acquire(c.Request.Context(), "cs:"+user.ID)
+	if release == nil {
+		c.Header("Retry-After", "1")
+		response.BackendError(c, http.StatusTooManyRequests, "too many concurrent streams ("+blockedBy+")")
+		return
+	}
+	defer release()
 
 	streamCtx := c.Request.Context()
 	if timeout := ctrl.cfg.RequestTimeout(); timeout > 0 {

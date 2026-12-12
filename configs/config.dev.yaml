@@ -41,7 +41,8 @@ elasticsearch:
   url: http://127.0.0.1:9200
 
 # 开发环境关闭整点广播 Cron（hourly_notify）；需手动：make trigger-hourly-notify
-# scheduler.enabled 仍为 true，便于 worker 其它调度能力；真正开关在 hourly_notify.enabled
+# scheduler.enabled 打开供独立进程（make run-scheduler / compose 的 scheduler 服务）承载定时入队；
+# worker 只消费、不再跑 ticker。真正开关在 hourly_notify.enabled。
 scheduler:
   enabled: true
   hourly_notify:

@@ -57,7 +57,7 @@ func TestPhoneOTP_ProductionRejectsDevFixedCode(t *testing.T) {
 		t.Fatalf("supabase prod verify: want ErrPhoneLoginNotAvailable, got %v", err)
 	}
 
-	local := NewLocalAuthUsecase(nil, nil, auth, "production")
+	local := NewLocalAuthUsecase(nil, nil, nil, auth, "production")
 	if err := local.SendPhoneOTP(context.Background(), "13400000000"); err != ErrPhoneLoginNotAvailable {
 		t.Fatalf("local prod send: want ErrPhoneLoginNotAvailable, got %v", err)
 	}
@@ -66,7 +66,7 @@ func TestPhoneOTP_ProductionRejectsDevFixedCode(t *testing.T) {
 	}
 
 	// 联调环境：发送仍是 no-op 成功（Placeholder，见 docs/placeholder-inventory.md），登录放行。
-	if err := NewLocalAuthUsecase(nil, nil, auth, "dev").SendPhoneOTP(context.Background(), "13400000000"); err != nil {
+	if err := NewLocalAuthUsecase(nil, nil, nil, auth, "dev").SendPhoneOTP(context.Background(), "13400000000"); err != nil {
 		t.Fatalf("dev send should no-op succeed, got %v", err)
 	}
 }
