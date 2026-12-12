@@ -1344,6 +1344,10 @@ func Load(configPath, env string) (*Config, error) {
 		return nil, err
 	}
 	cfg.serviceRoleSource = serviceRoleSource
+	// 第三方密钥（融云等）只从本机 .env.local（不入库）补，避免 secret 进 git。
+	if err := applyLocalThirdPartyDefaults(configPath, &cfg); err != nil {
+		return nil, err
+	}
 
 	if cfg.JWT.Secret == "" {
 		return nil, fmt.Errorf("jwt.secret 不能为空")
@@ -1547,6 +1551,34 @@ func applyLocalEnvDefaults(configPath string, cfg *Config) (serviceRoleSource st
 		}
 	}
 	return serviceRoleSource, nil
+}
+
+// applyLocalThirdPartyDefaults 从 .env.local（不入库）补第三方密钥。
+//
+// 为什么要单独一个函数：入库的 .env 是团队常量，AppSecret / MasterSecret 这类值一旦
+// 进 git 就等于泄露；而 viper 的 BindEnv 只认进程环境变量，读不到 .env.local。
+// 所以这里只认 .env.local，且**只在字段为空时填**——OS env 优先级最高。
+func applyLocalThirdPartyDefaults(configPath string, cfg *Config) error {
+	path := filepath.Join(filepath.Dir(configPath), ".env.local")
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return nil
+	}
+	sv := viper.New()
+	sv.SetConfigFile(path)
+	sv.SetConfigType("env")
+	if err := sv.ReadInConfig(); err != nil {
+		return fmt.Errorf("读取 .env.local 失败: %w", err)
+	}
+	if strings.TrimSpace(cfg.ThirdParty.RongCloudAppKey) == "" {
+		cfg.ThirdParty.RongCloudAppKey = strings.TrimSpace(sv.GetString("RONGCLOUD_APP_KEY"))
+	}
+	if strings.TrimSpace(cfg.ThirdParty.RongCloudAppSecret) == "" {
+		cfg.ThirdParty.RongCloudAppSecret = strings.TrimSpace(sv.GetString("RONGCLOUD_APP_SECRET"))
+	}
+	if strings.TrimSpace(cfg.ThirdParty.RongCloudAPIBaseURL) == "" {
+		cfg.ThirdParty.RongCloudAPIBaseURL = strings.TrimSpace(sv.GetString("RONGCLOUD_API_BASE_URL"))
+	}
+	return nil
 }
 
 // applyAuthWhitelistEnv 用逗号分隔的环境变量覆盖 session 白名单（便于生产注入）。
