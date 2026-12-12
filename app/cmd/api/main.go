@@ -36,6 +36,7 @@ import (
 	"app/internal/club"
 	"app/internal/community"
 	"app/internal/deal_invoice"
+	"app/internal/device"
 	"app/internal/home"
 	"app/internal/life_service"
 	"app/internal/mall"
@@ -570,6 +571,9 @@ func run() error {
 	regionSvc := region.NewService(region.NewPostgresRepository(db))
 	seedIfLab(labSeeds, log, "行政区划种子", func() error { return region.EnsureSeed(db) })
 
+	// 蓝牙设备域：只依赖 DB（绑定表 + 遥测表由 migrations/ 建，不在启动期建表）。
+	deviceSvc := device.NewService(device.NewPostgresRepository(db))
+
 	userHandler := handler.NewUserHandler(sessionAuthUC, deviceSessionUC, phoneOTPUC, wechatLoginUC, huaweiLoginUC)
 
 	// paymentSvc 在业务装配段已建好（带流水仓储），此处不再另起无仓储实例。
@@ -664,6 +668,8 @@ func run() error {
 		club.NewRouter(clubSvc, sessionAuth, accountGate),
 		transliter.NewRouter(transliterSvc, sessionAuth, accountGate),
 		region.NewRouter(regionSvc, sessionAuth, accountGate),
+		// 蓝牙设备域：sessionAuth 为 nil（业务认证未启用）时域内跳过注册。
+		device.NewRouter(deviceSvc, sessionAuth, accountGate),
 	)
 
 	engine := router.Setup(router.Options{
